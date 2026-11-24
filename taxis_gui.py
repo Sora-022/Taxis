@@ -258,7 +258,8 @@ class Engine:
         (d / "packages-before.txt").write_text("\n".join(sorted(allp)))
         sess = {"id": sid, "time": time.strftime("%Y-%m-%d %H:%M:%S"), "mode": mode, "status": "running",
                 "before": {"home": self.current_home(), "disabled": sorted(dis), "homes": self.list_homes()},
-                "actions": {"disabled": [], "installed_apk": None, "home_set": None, "stock_hidden": None},
+                "actions": {"disabled": [], "installed_apk": None, "home_set": None, "stock_hidden": None,
+                            "home_redirect": None},
                 "reverted": False}
         return d, sess
 
@@ -355,7 +356,10 @@ class Engine:
         if src == "bundled":
             self.configure_launcher(launcher.get("city", ""), launcher.get("units", "C"), emit)
             if redirect_wanted:
+                redirect_before = self._home_redirect_active(self.serial)
                 active = self._set_home_redirect(self.serial, True)
+                if active != redirect_before:
+                    sess["actions"]["home_redirect"] = {"from": redirect_before, "to": active}
                 emit("Keep Home redirect", "enabled" if active else "not enabled", active,
                      "restored after the launcher update" if active else "use Enable Home redirect on the Taxis Home page")
         if src == "bundled" and self.info.get("device") == "G13":
@@ -769,16 +773,26 @@ class Engine:
         return HOME_REDIRECT_COMP in raw.split(":")
 
     def set_home_redirect(self, enabled, emit):
-        """Enable or disable the Home-button redirect and report the verified TV setting."""
+        """Change the Home-button redirect, record its previous state, and report the verified result."""
         pkg = BUNDLED_COMP.split("/")[0]
         if enabled and pkg not in tx.pkg_sets(self.serial)[0]:
             emit("Home redirect", pkg, FAIL, "Install Taxis Launcher first.")
-            return
+            return False
+        before = self._home_redirect_active(self.serial)
+        if before == enabled:
+            emit("Home redirect", "enabled" if before else "disabled", INFO, "already set that way")
+            return before
+        d, sess = self._new_session("home-redirect")
         active = self._set_home_redirect(self.serial, enabled)
         ok = active == enabled
+        if ok:
+            sess["actions"]["home_redirect"] = {"from": before, "to": active}
+        sess["status"] = "done" if ok else "failed"
+        self._save(d, sess)
         emit("Home redirect", "enabled" if active else "disabled", ok,
              "Press Home to test it. Google TV may appear briefly before Taxis returns."
              if active else "Google TV's normal Home button is restored.")
+        return active
 
     def set_screensaver(self, emit):
         """Use Taxis Idle as the TV's screensaver and record every changed setting for Undo."""
@@ -829,6 +843,63 @@ class Engine:
         else:
             emit("Screensaver", "-", INFO, "Taxis Idle is not the screensaver right now")
 
+    def remove_launcher(self, emit):
+        """Restore safe TV-owned behavior before removing only the bundled Taxis Launcher."""
+        pkg = BUNDLED_COMP.split("/")[0]
+        allp, _dis = tx.pkg_sets(self.serial)
+        if pkg not in allp:
+            emit("Remove Taxis Launcher", pkg, INFO, "it is not installed on this TV")
+            return True
+
+        redirect_active = self._set_home_redirect(self.serial, False)
+        emit("Turn off Home redirect", HOME_REDIRECT_COMP, not redirect_active,
+             "Google TV's normal Home button is restored" if not redirect_active else "the TV kept the redirect enabled")
+        if redirect_active:
+            emit("Remove Taxis Launcher", pkg, FAIL, "stopped because the Home redirect could not be disabled safely")
+            return False
+
+        self.clear_screensaver(emit)
+        if self._setting("screensaver_components") == DREAM_COMP:
+            emit("Remove Taxis Launcher", pkg, FAIL, "stopped because Taxis Idle is still the active screensaver")
+            return False
+
+        current = self.current_home()
+        holder = self.role_holder()
+        owns_home = (current or "").split("/")[0] == pkg or holder == pkg
+        home_unknown = not current and not holder
+        if owns_home or home_unknown:
+            homes = self.list_homes()
+            safe_home = None
+            for session in self.sessions():
+                previous = session.get("before", {}).get("home")
+                previous_pkg = (previous or "").split("/")[0]
+                if (tx.valid_comp(previous) and previous in homes and previous_pkg != pkg
+                        and not PROTECTED.search(previous_pkg)):
+                    safe_home = previous
+                    break
+            if not safe_home:
+                safe_home = next((home for home in homes if home.split("/")[0] in NEVER_HIDE), None)
+            if not safe_home:
+                safe_home = next((home for home in homes
+                                  if tx.valid_comp(home) and home.split("/")[0] != pkg
+                                  and not PROTECTED.search(home.split("/")[0])), None)
+            if not safe_home:
+                emit("Restore TV Home", pkg, FAIL,
+                     "no safe TV-owned Home screen could be confirmed, so Taxis Launcher was not removed")
+                return False
+            ok, detail = self._set_home(safe_home)
+            emit("Restore TV Home", safe_home, ok, detail)
+            if not ok:
+                emit("Remove Taxis Launcher", pkg, FAIL, "stopped because the TV did not confirm its original Home screen")
+                return False
+
+        rc, out = tx.sh("uninstall", pkg, serial=self.serial, timeout=120)
+        removed = pkg not in tx.pkg_sets(self.serial)[0]
+        emit("Remove Taxis Launcher", pkg, removed,
+             "uninstalled; its TV-side settings were deleted" if removed else
+             (out.splitlines()[-1] if out else f"ADB returned code {rc}"))
+        return removed
+
     def go_home(self):
         tx.shell(self.serial, "input keyevent KEYCODE_HOME")
 
@@ -878,12 +949,27 @@ class Engine:
                        if tx.valid_pkg(h)]
         hidden_comps = [h for h in a.get("hidden_components", []) if tx.valid_comp(h)]
         disabled_pkgs = [p for p in a.get("disabled", []) if tx.valid_pkg(p)]
+        redirect = a.get("home_redirect")
+        redirect_before = redirect.get("from") if isinstance(redirect, dict) else None
+        reversible = bool(hidden_pkgs or hidden_comps or disabled_pkgs or a.get("screensaver")
+                          or a.get("home_set") or isinstance(redirect_before, bool))
+        if not reversible:
+            emit("Undo", sid, INFO, "nothing reversible was recorded in this session; Taxis Launcher stays installed")
+            sess["reverted"] = True
+            sess["status"] = "no changes"
+            self._save(d, sess)
+            return sess
+        undo_ok = True
         for h in hidden_pkgs:
             out = tx.shell(self.serial, f"pm enable {h}")
-            emit("Re-enable original home", h, "enabled" in out, out.splitlines()[0] if out else "no output")
+            ok = not any(word in out.lower() for word in ("error", "exception", "failed", "unknown"))
+            undo_ok = undo_ok and ok
+            emit("Re-enable original home", h, ok, out.splitlines()[0] if out else "no output")
         for h in hidden_comps:
             out = tx.shell(self.serial, f"pm enable {h}")
-            emit("Re-enable original home screen", h, "enabled" in out, out.splitlines()[0] if out else "no output")
+            ok = not any(word in out.lower() for word in ("error", "exception", "failed", "unknown"))
+            undo_ok = undo_ok and ok
+            emit("Re-enable original home screen", h, ok, out.splitlines()[0] if out else "no output")
         ss = a.get("screensaver")
         if ss:
             for k, key in (("components", "screensaver_components"), ("enabled", "screensaver_enabled"),
@@ -893,20 +979,32 @@ class Engine:
                     continue
                 cmd = f"settings delete secure {key}" if v in (None, "", "null") else f"settings put secure {key} {v}"
                 out = tx.shell(self.serial, cmd)
-                emit("Restore screensaver setting", key, "error" not in out.lower() and "exception" not in out.lower(),
+                ok = not any(word in out.lower() for word in ("error", "exception", "failed"))
+                undo_ok = undo_ok and ok
+                emit("Restore screensaver setting", key, ok,
                      "back to what it was before")
         if a.get("home_set"):
             frm, to = a["home_set"]["from"], a["home_set"]["to"]
             if frm and not frm.startswith("android/"):
                 ok, detail = self._set_home(frm)
+                undo_ok = undo_ok and ok
                 emit("Restore default home", frm, ok, detail)
             else:
+                undo_ok = False
                 emit("Restore default home", to, FAIL, "no previous default recorded; press Home on the remote and choose the stock launcher")
+        if isinstance(redirect_before, bool):
+            active = self._set_home_redirect(self.serial, redirect_before)
+            ok = active == redirect_before
+            undo_ok = undo_ok and ok
+            emit("Restore Home redirect", "enabled" if active else "disabled", ok,
+                 "back to its state before this session" if ok else "the TV did not accept the previous redirect state")
         for p in disabled_pkgs:
             out = tx.shell(self.serial, f"pm enable {p}")
-            emit("Re-enable app", p, "enabled" in out, out.splitlines()[0] if out else "no output")
-        sess["reverted"] = True
-        sess["status"] = "reverted"
+            ok = not any(word in out.lower() for word in ("error", "exception", "failed", "unknown"))
+            undo_ok = undo_ok and ok
+            emit("Re-enable app", p, ok, out.splitlines()[0] if out else "no output")
+        sess["reverted"] = undo_ok
+        sess["status"] = "reverted" if undo_ok else "undo failed"
         self._save(d, sess)
         return sess
 
@@ -1946,6 +2044,16 @@ class App:
         self.btn_ss_off.grid(row=0, column=2)
         r += 1
 
+        rm = ttk.Frame(sc, style="Card.TFrame", padding=16)
+        rm.grid(row=r, column=0, sticky="ew", pady=5)
+        rm.columnconfigure(0, weight=1)
+        ttk.Label(rm, text="Remove Taxis Launcher", style="CardH2.TLabel").grid(row=0, column=0, sticky="w")
+        ttk.Label(rm, text="Restores the TV's Home button and screensaver first, then removes only Taxis Launcher and its TV-side settings.",
+                  style="CardMuted.TLabel", wraplength=700, justify="left").grid(row=1, column=0, sticky="w", pady=(4, 10))
+        self.btn_remove = ttk.Button(rm, text="Remove from this TV", command=self.on_remove_launcher)
+        self.btn_remove.grid(row=2, column=0, sticky="w")
+        r += 1
+
         op = ttk.Frame(sc)
         self.card_also = op
         op.grid(row=r, column=0, sticky="ew", pady=(8, 0))
@@ -2026,7 +2134,7 @@ class App:
     # Enables or disables every control that requires an active TV connection.
     def _enable(self, on):
         st = "normal" if on else "disabled"
-        for w in (self.btn_switch, self.btn_install, self.btn_revert, self.btn_all, self.btn_diag, self.btn_fix, self.btn_hcheck, self.btn_redirect_on, self.btn_redirect_off, self.btn_city, self.btn_bg, self.btn_bgclear, self.btn_restart_check, self.btn_ss, self.btn_ss_prev, self.btn_ss_off,
+        for w in (self.btn_switch, self.btn_install, self.btn_revert, self.btn_all, self.btn_diag, self.btn_fix, self.btn_hcheck, self.btn_redirect_on, self.btn_redirect_off, self.btn_city, self.btn_bg, self.btn_bgclear, self.btn_restart_check, self.btn_ss, self.btn_ss_prev, self.btn_ss_off, self.btn_remove,
                   self.card_quick, self.card_undo, self.btn_quick):
             w.configure(state=st)
         self.card_launch.configure(state=st)
@@ -2095,6 +2203,8 @@ class App:
             parts.append("turn the original home app back on")
         if a.get("screensaver"):
             parts.append("put the TV's own screensaver back")
+        if isinstance(a.get("home_redirect"), dict):
+            parts.append("restore the Home-button redirect")
         self.sess_info.configure(text="Undoing this session will: " + ("; ".join(parts) if parts else "do nothing (nothing was changed)") + ".")
 
     # ------------------------------------------------------------ background plumbing
@@ -2313,15 +2423,19 @@ class App:
                 "This enables Taxis Home assistance. It watches only for Google TV's home screen and immediately reopens Taxis.\n\n"
                 "Google TV remains enabled for safe startup and may flash briefly. Continue?"):
             return
-        self.prefs["home_redirect"] = True
-        save_prefs(self.prefs)
-        self.run_bg("Enabling the Home redirect...", lambda emit: self.eng.set_home_redirect(True, emit))
+        # Saves only the redirect state that the TV actually accepted.
+        def work(emit):
+            self.prefs["home_redirect"] = self.eng.set_home_redirect(True, emit)
+            save_prefs(self.prefs)
+        self.run_bg("Enabling the Home redirect...", work)
 
     # Disables the Accessibility redirect so the remote opens Google TV normally.
     def on_redirect_off(self):
-        self.prefs["home_redirect"] = False
-        save_prefs(self.prefs)
-        self.run_bg("Disabling the Home redirect...", lambda emit: self.eng.set_home_redirect(False, emit))
+        # Saves only the redirect state that the TV actually accepted.
+        def work(emit):
+            self.prefs["home_redirect"] = self.eng.set_home_redirect(False, emit)
+            save_prefs(self.prefs)
+        self.run_bg("Disabling the Home redirect...", work)
 
     def on_ss_on(self):
         self.run_bg("Setting the screensaver...", lambda emit: self.eng.set_screensaver(emit))
@@ -2331,6 +2445,23 @@ class App:
 
     def on_ss_off(self):
         self.run_bg("Putting the TV's screensaver back...", lambda emit: self.eng.clear_screensaver(emit))
+
+    # Removes only Taxis Launcher after the engine confirms safe TV-owned Home behavior.
+    def on_remove_launcher(self):
+        if not messagebox.askyesno(
+                "Remove Taxis Launcher",
+                "This restores the TV's Home button and screensaver, then uninstalls Taxis Launcher.\n\n"
+                "The launcher's city, background, weather cache and other TV-side settings will be deleted. "
+                "Google TV Home and desktop recovery history stay installed.\n\nContinue?"):
+            return
+
+        # Clears the saved redirect preference only after verified removal.
+        def work(emit):
+            removed = self.eng.remove_launcher(emit)
+            if removed:
+                self.prefs["home_redirect"] = False
+                save_prefs(self.prefs)
+        self.run_bg("Removing Taxis Launcher safely...", work)
 
     def on_restart_check(self):
         self.run_bg("Checking that the TV can restart safely...", lambda emit: self.eng.restart_check(emit))
@@ -2403,7 +2534,12 @@ class App:
         sid = sel[0]
         if not messagebox.askyesno("Undo session", f"Undo this session?\n\n{sid}\n\n{self.sess_info.cget('text')}"):
             return
-        self.run_bg("Undoing...", lambda emit: self.eng.revert(sid, emit))
+        # Keeps the desktop preference synchronized with the TV after Undo.
+        def work(emit):
+            self.eng.revert(sid, emit)
+            self.prefs["home_redirect"] = self.eng._home_redirect_active()
+            save_prefs(self.prefs)
+        self.run_bg("Undoing...", work)
 
     def on_enable_all(self):
         if not messagebox.askyesno("Turn everything back on", "This turns ON every app that is currently disabled on the TV, including ones disabled by something else.\n\nContinue?"):
