@@ -29,6 +29,10 @@ analysis = Analysis(
         (str(project_root / "LICENSE"), "licenses/taxis"),
         (str(project_root / "PRIVACY.md"), "licenses/taxis"),
         (str(project_root / "THIRD_PARTY_NOTICES.md"), "licenses/taxis"),
+    (
+        str(project_root / "launcher" / "licenses" / "material-icons-LICENSE.txt"),
+        "licenses/material-icons",
+    ),
         (str(python_license), "licenses/python"),
         (str(pyinstaller_license), "licenses/pyinstaller"),
         (

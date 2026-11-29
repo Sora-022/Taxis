@@ -22,6 +22,10 @@ Taxis Launcher displays weather data supplied by
 [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Taxis converts
 weather codes into short labels and rounds temperatures for display.
 
+Taxis Launcher includes selected Google Material Design icons under the
+Apache License 2.0. The complete licence text is included at
+`launcher/licenses/material-icons-LICENSE.txt`.
+
 The TV-and-broom artwork is an original Taxis concept generated with Claude at
 the project owner's request. It was not copied from another application or
 artist.

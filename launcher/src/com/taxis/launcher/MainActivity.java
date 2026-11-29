@@ -34,9 +34,12 @@ import android.net.wifi.WifiManager;
 import android.os.Bundle;
 import android.os.Handler;
 import android.provider.Settings;
+import android.text.SpannableString;
+import android.text.Spanned;
 import android.text.TextUtils;
-import android.text.util.Linkify;
 import android.text.format.DateFormat;
+import android.text.method.LinkMovementMethod;
+import android.text.style.URLSpan;
 import android.util.Log;
 import android.util.TypedValue;
 import android.view.Gravity;
@@ -71,13 +74,14 @@ import java.util.Set;
 
 /**
  * Taxis Launcher: a quiet, minimalist home screen for Android TV.
- *   LANDING : time and weather on the left, place on the right, three quiet links
+ *   LANDING : time and weather on the left, place on the right, three compact icon cards
  *   APPS    : a calm, spacious app grid
- *   QUICK   : a side panel with Wi-Fi, HDMI inputs, volume and shortcuts
+ *   QUICK   : wide tiles for Wi-Fi, HDMI inputs, volume, weather and TV shortcuts
+ *   SETTINGS: launcher-owned preferences plus clearly labeled TV settings shortcuts
  *   AMBIENT : after a while idle, only time, weather and place on black
  */
 public class MainActivity extends Activity {
-    private enum Mode { LANDING, APPS, AMBIENT, QUICK }
+    private enum Mode { LANDING, APPS, AMBIENT, QUICK, SETTINGS }
 
     private static final long LANDING_IDLE_MS = 45000;
     private static final long APPS_IDLE_MS = 90000;
@@ -88,8 +92,25 @@ public class MainActivity extends Activity {
     private static final int NAV = Color.parseColor("#B4BFCB");
     private static final int MUTED = Color.parseColor("#8B97A5");
     private static final int FAINT = Color.parseColor("#5F6B79");
+    private static final int GOLD = Color.parseColor("#F4C45E");
     private static final int GLOW_ALPHA = 28; // focus highlight = white at ~11%
     private static final PathInterpolator EASE = new PathInterpolator(0.2f, 0f, 0f, 1f);
+    private static final String ICON_APPS = "ic_apps";
+    private static final String ICON_CONTROLS = "ic_tune";
+    private static final String ICON_SETTINGS = "ic_settings";
+    private static final String ICON_WIFI = "ic_wifi";
+    private static final String ICON_VOLUME = "ic_volume";
+    private static final String ICON_INPUT = "ic_input";
+    private static final String ICON_WEATHER = "ic_weather";
+    private static final String ICON_IDLE = "ic_screensaver";
+    private static final String ICON_BLUETOOTH = "ic_bluetooth";
+    private static final String ICON_PICTURE = "ic_picture";
+    private static final String ICON_DATE = "ic_date";
+    private static final String ICON_LOCATION = "ic_location";
+    private static final String ICON_CLOCK = "ic_clock";
+    private static final String ICON_REFRESH = "ic_refresh";
+    private static final String ICON_INFO = "ic_info";
+    private static final String ICON_TEMPERATURE = "ic_temperature";
 
     private static class AppItem {
         String label, pkg;
@@ -112,11 +133,11 @@ public class MainActivity extends Activity {
     private View scrim;
     private String pendingBg;
     private boolean pendingBgClear;
-    private View landing, appsLayer, ambient, quick, quickFirst;
+    private View landing, appsLayer, ambient, quick, settings, quickFirst, settingsFirst;
     private TextView lClock, lDate, lPlace, lStatus, lTemp, lCond, appsCount, appsClock;
-    private TextView navApps, navQuick, navSettings;
+    private View navApps, navQuick, navSettings;
     private TextView aClock, aPlace, aWeather, wifiSub, volSub;
-    private LinearLayout leftCol, placeBox, quickPanel, quickList;
+    private LinearLayout leftCol, placeBox, quickPanel, quickList, settingsList;
     private FrameLayout ambBox;
     private GridView grid;
     private AppAdapter adapter;
@@ -223,6 +244,7 @@ public class MainActivity extends Activity {
     }
 
     // ------------------------------------------------------------------ lifecycle
+    /** Creates every launcher screen and restores the saved launcher preferences. */
     @Override protected void onCreate(Bundle b) {
         super.onCreate(b);
         prefs = getSharedPreferences("taxis", MODE_PRIVATE);
@@ -259,13 +281,16 @@ public class MainActivity extends Activity {
         appsLayer = buildApps();
         ambient = buildAmbient();
         quick = buildQuick();
+        settings = buildSettings();
         root.addView(landing, new FrameLayout.LayoutParams(-1, -1));
         root.addView(appsLayer, new FrameLayout.LayoutParams(-1, -1));
         root.addView(ambient, new FrameLayout.LayoutParams(-1, -1));
         root.addView(quick, new FrameLayout.LayoutParams(-1, -1));
+        root.addView(settings, new FrameLayout.LayoutParams(-1, -1));
         appsLayer.setVisibility(View.GONE);
         ambient.setVisibility(View.GONE);
         quick.setVisibility(View.GONE);
+        settings.setVisibility(View.GONE);
         setContentView(root);
         updateClock();
         updatePalette();
@@ -300,6 +325,7 @@ public class MainActivity extends Activity {
         bump();
     }
 
+    /** Returns from any secondary launcher screen to the landing page. */
     @Override public void onBackPressed() {
         if (mode != Mode.LANDING) show(Mode.LANDING);
         bump();
@@ -346,9 +372,10 @@ public class MainActivity extends Activity {
 
     private String lastMinute = "";
 
+    /** Updates every visible clock using the selected system, 12-hour, or 24-hour format. */
     private void updateClock() {
         Date now = new Date();
-        String t = DateFormat.getTimeFormat(this).format(now);
+        String t = formatTime(now);
         if (t.equals(lastMinute)) return;
         boolean first = lastMinute.length() == 0;
         lastMinute = t;
@@ -365,6 +392,14 @@ public class MainActivity extends Activity {
             swapText(lClock, t);
             aClock.setText(t);
         }
+    }
+
+    /** Formats the clock without changing the TV's system time settings. */
+    private String formatTime(Date now) {
+        String clockFormat = prefs.getString("clock_format", "system");
+        if ("12".equals(clockFormat)) return String.valueOf(DateFormat.format("h:mm a", now));
+        if ("24".equals(clockFormat)) return String.valueOf(DateFormat.format("HH:mm", now));
+        return DateFormat.getTimeFormat(this).format(now);
     }
 
     /** Fade the old digits out and the new ones in, so the clock never snaps. */
@@ -479,27 +514,58 @@ public class MainActivity extends Activity {
     }
 
     // ------------------------------------------------------------------ landing
-    private TextView navItem(String label, View.OnClickListener l) {
-        final TextView t = text(20, NAV, 1);
-        t.setText(label);
-        t.setPadding(dp(22), dp(12), dp(22), dp(12));
-        t.setFocusable(true);
-        t.setClickable(true);
-        t.setOnClickListener(l);
-        final GradientDrawable hl = highlight(16);
-        t.setBackgroundDrawable(hl);
-        t.setOnFocusChangeListener(new View.OnFocusChangeListener() {
-            @Override public void onFocusChange(View v, boolean has) { glow(v, hl, t, NAV, WHITE, has); }
+    /** Loads one local vector icon without requiring a generated R class. */
+    private ImageView iconView(String drawableName) {
+        ImageView icon = new ImageView(this);
+        int drawableId = getResources().getIdentifier(drawableName, "drawable", getPackageName());
+        icon.setImageResource(drawableId);
+        icon.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        icon.setColorFilter(NAV);
+        return icon;
+    }
+    /** Creates one compact icon-and-label card for the landing page. */
+    private View navCard(String iconName, String labelText, View.OnClickListener listener) {
+        final LinearLayout card = new LinearLayout(this);
+        card.setOrientation(LinearLayout.VERTICAL);
+        card.setGravity(Gravity.CENTER);
+        card.setPadding(dp(14), dp(10), dp(14), dp(10));
+        final GradientDrawable background = new GradientDrawable();
+        background.setCornerRadius(dp(18));
+        background.setColor(Color.parseColor("#B3192029"));
+        background.setStroke(dp(1), Color.parseColor("#556B7684"));
+        card.setBackground(background);
+        final ImageView icon = iconView(iconName);
+        card.addView(icon, new LinearLayout.LayoutParams(dp(38), dp(38)));
+        final TextView label = text(17, NAV, 2);
+        label.setText(labelText);
+        label.setGravity(Gravity.CENTER);
+        label.setPadding(0, dp(8), 0, 0);
+        card.addView(label, new LinearLayout.LayoutParams(-1, -2));
+        card.setFocusable(true);
+        card.setClickable(true);
+        card.setOnClickListener(listener);
+        card.setOnFocusChangeListener(new View.OnFocusChangeListener() {
+            @Override public void onFocusChange(View view, boolean focused) {
+                background.setStroke(dp(focused ? 2 : 1), focused ? GOLD : Color.parseColor("#556B7684"));
+                background.setColor(focused ? Color.parseColor("#D12B281F") : Color.parseColor("#B3192029"));
+                label.setTextColor(focused ? WHITE : NAV);
+                icon.setColorFilter(focused ? GOLD : NAV);
+                card.animate().scaleX(focused ? 1.04f : 1f).scaleY(focused ? 1.04f : 1f)
+                        .setDuration(180).setInterpolator(EASE).withLayer().start();
+            }
         });
-        return t;
+        return card;
     }
 
     /** Creates the required Open-Meteo credit beside every weather display. */
     private TextView weatherCredit() {
         TextView credit = text(11, FAINT, 1);
-        credit.setAutoLinkMask(Linkify.WEB_URLS);
         credit.setLinkTextColor(FAINT);
-        credit.setText("Weather data: https://open-meteo.com");
+        SpannableString source = new SpannableString("Open-Meteo");
+        source.setSpan(new URLSpan("https://open-meteo.com/"), 0, source.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        credit.setText(source);
+        credit.setMovementMethod(LinkMovementMethod.getInstance());
+        credit.setHighlightColor(Color.TRANSPARENT);
         credit.setPadding(dp(8), dp(5), 0, 0);
         return credit;
     }
@@ -527,13 +593,15 @@ public class MainActivity extends Activity {
         w.addView(lCond);
         LinearLayout nav = new LinearLayout(this);
         nav.setOrientation(LinearLayout.HORIZONTAL);
-        nav.setPadding(0, dp(52), 0, 0);
-        navApps = navItem("Apps", new View.OnClickListener() { @Override public void onClick(View v) { show(Mode.APPS); } });
-        navQuick = navItem("Quick settings", new View.OnClickListener() { @Override public void onClick(View v) { openQuick(); } });
-        navSettings = navItem("Settings", new View.OnClickListener() { @Override public void onClick(View v) { openSettings(); } });
-        nav.addView(navApps);
-        nav.addView(navQuick);
-        nav.addView(navSettings);
+        nav.setPadding(0, dp(44), 0, 0);
+        navApps = navCard(ICON_APPS, "Apps", new View.OnClickListener() { @Override public void onClick(View v) { show(Mode.APPS); } });
+        navQuick = navCard(ICON_CONTROLS, "Quick Controls", new View.OnClickListener() { @Override public void onClick(View v) { openQuick(); } });
+        navSettings = navCard(ICON_SETTINGS, "Taxis Settings", new View.OnClickListener() { @Override public void onClick(View v) { show(Mode.SETTINGS); } });
+        LinearLayout.LayoutParams cardParams = new LinearLayout.LayoutParams(dp(170), dp(105));
+        cardParams.rightMargin = dp(14);
+        nav.addView(navApps, cardParams);
+        nav.addView(navQuick, cardParams);
+        nav.addView(navSettings, new LinearLayout.LayoutParams(dp(170), dp(105)));
         leftCol.addView(lClock);
         leftCol.addView(lDate);
         leftCol.addView(w);
@@ -597,6 +665,7 @@ public class MainActivity extends Activity {
     }
 
     // ------------------------------------------------------------------ apps
+    /** Builds the app grid using the saved four- or five-column density. */
     private View buildApps() {
         FrameLayout f = new FrameLayout(this);
         f.setBackgroundColor(Color.parseColor("#33000000")); // a barely-there veil
@@ -620,8 +689,8 @@ public class MainActivity extends Activity {
         col.addView(head, new LinearLayout.LayoutParams(-1, -2));
 
         grid = new GridView(this);
-        grid.setNumColumns(GridView.AUTO_FIT);
-        grid.setColumnWidth(dp(168));
+        grid.setNumColumns(prefs.getInt("app_columns", 5));
+        grid.setColumnWidth(dp(156));
         grid.setStretchMode(GridView.STRETCH_COLUMN_WIDTH);
         grid.setVerticalSpacing(dp(14));
         grid.setHorizontalSpacing(dp(10));
@@ -789,10 +858,10 @@ public class MainActivity extends Activity {
         startSafe(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + it.pkg)), "App info is not available");
     }
 
-    private void openSettings() {
-        startSafe(new Intent(Settings.ACTION_SETTINGS), "Settings are not available");
-    }
+    /** Opens the complete Google TV settings screen only from the labeled TV settings section. */
+    private void openSystemSettings() { startSafe(new Intent(Settings.ACTION_SETTINGS), "Settings are not available"); }
 
+    /** Starts a system activity and explains when the TV does not provide it. */
     private void startSafe(Intent i, String failMsg) {
         try {
             startActivity(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
@@ -802,8 +871,16 @@ public class MainActivity extends Activity {
     }
 
     // ------------------------------------------------------------------ modes + idle
-    private View layer(Mode m) { return m == Mode.LANDING ? landing : m == Mode.APPS ? appsLayer : m == Mode.QUICK ? quick : ambient; }
+    /** Returns the root view that represents one launcher mode. */
+    private View layer(Mode m) {
+        if (m == Mode.LANDING) return landing;
+        if (m == Mode.APPS) return appsLayer;
+        if (m == Mode.QUICK) return quick;
+        if (m == Mode.SETTINGS) return settings;
+        return ambient;
+    }
 
+    /** Moves between launcher screens while preserving predictable D-pad focus. */
     private void show(Mode m) {
         if (mode == Mode.QUICK) {            // leave the side panel first, then carry on from the landing page
             hideQuick();
@@ -837,6 +914,10 @@ public class MainActivity extends Activity {
         }
         if (m == Mode.LANDING) navApps.requestFocus();
         if (m == Mode.APPS) { grid.requestFocus(); grid.setSelection(0); }
+        if (m == Mode.SETTINGS) {
+            showSettingsSection("Weather");
+            if (settingsFirst != null) settingsFirst.requestFocus();
+        }
         bump();
     }
 
@@ -852,15 +933,16 @@ public class MainActivity extends Activity {
 
     private final Runnable idleRun = new Runnable() {
         @Override public void run() {
-            if (mode == Mode.APPS || mode == Mode.QUICK) show(Mode.LANDING);
+            if (mode == Mode.APPS || mode == Mode.QUICK || mode == Mode.SETTINGS) show(Mode.LANDING);
             else if (mode == Mode.LANDING) show(Mode.AMBIENT);
         }
     };
 
+    /** Restarts the idle timer after any remote, touch, or pointer activity. */
     private void bump() {
         handler.removeCallbacks(idleRun);
-        if (mode == Mode.LANDING) handler.postDelayed(idleRun, LANDING_IDLE_MS);
-        else if (mode == Mode.APPS || mode == Mode.QUICK) handler.postDelayed(idleRun, APPS_IDLE_MS);
+        if (mode == Mode.LANDING) handler.postDelayed(idleRun, prefs.getInt("idle_seconds", (int) (LANDING_IDLE_MS / 1000)) * 1000L);
+        else if (mode == Mode.APPS || mode == Mode.QUICK || mode == Mode.SETTINGS) handler.postDelayed(idleRun, APPS_IDLE_MS);
     }
 
     @Override public boolean dispatchKeyEvent(KeyEvent e) {
@@ -887,7 +969,213 @@ public class MainActivity extends Activity {
         return super.dispatchGenericMotionEvent(e);
     }
 
-    // ------------------------------------------------------------------ quick settings panel
+    // ------------------------------------------------------------------ Taxis settings
+    /** Builds the full-screen settings interface for launcher-owned preferences. */
+    private View buildSettings() {
+        FrameLayout frame = new FrameLayout(this);
+        frame.setBackgroundColor(Color.parseColor("#E610151C"));
+        LinearLayout shell = new LinearLayout(this);
+        shell.setOrientation(LinearLayout.HORIZONTAL);
+        shell.setPadding(dp(64), dp(42), dp(64), dp(38));
+
+        LinearLayout rail = new LinearLayout(this);
+        rail.setOrientation(LinearLayout.VERTICAL);
+        TextView brand = text(28, WHITE, 2);
+        brand.setText("Taxis Settings");
+        brand.setPadding(dp(12), 0, 0, dp(24));
+        rail.addView(brand);
+        String[] sections = {"Weather", "Clock", "Apps", "Idle screen", "TV settings", "About"};
+        String[] sectionIcons = {ICON_WEATHER, ICON_CLOCK, ICON_APPS, ICON_IDLE, ICON_SETTINGS, ICON_INFO};
+        for (int i = 0; i < sections.length; i++) rail.addView(settingsNavButton(sectionIcons[i], sections[i]));
+        shell.addView(rail, new LinearLayout.LayoutParams(dp(250), -1));
+
+        LinearLayout content = new LinearLayout(this);
+        content.setOrientation(LinearLayout.VERTICAL);
+        content.setPadding(dp(30), 0, 0, 0);
+        final TextView title = text(30, WHITE, 2);
+        title.setPadding(dp(4), 0, 0, dp(18));
+        content.addView(title);
+        ScrollView scroll = new ScrollView(this);
+        scroll.setVerticalScrollBarEnabled(false);
+        settingsList = new LinearLayout(this);
+        settingsList.setOrientation(LinearLayout.VERTICAL);
+        scroll.addView(settingsList, new ViewGroup.LayoutParams(-1, -2));
+        content.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1f));
+        shell.addView(content, new LinearLayout.LayoutParams(0, -1, 1f));
+        frame.addView(shell, new FrameLayout.LayoutParams(-1, -1));
+        frame.setTag(title);
+        return frame;
+    }
+
+    /** Creates one left-rail button that opens a Taxis Settings section. */
+    private View settingsNavButton(String iconName, final String sectionName) {
+        final LinearLayout button = new LinearLayout(this);
+        button.setOrientation(LinearLayout.HORIZONTAL);
+        button.setGravity(Gravity.CENTER_VERTICAL);
+        button.setPadding(dp(16), dp(12), dp(16), dp(12));
+        final ImageView icon = iconView(iconName);
+        button.addView(icon, new LinearLayout.LayoutParams(dp(28), dp(28)));
+        final TextView label = text(18, NAV, 1);
+        label.setText(sectionName);
+        label.setPadding(dp(14), 0, 0, 0);
+        button.addView(label, new LinearLayout.LayoutParams(0, -2, 1f));
+        button.setFocusable(true);
+        button.setClickable(true);
+        final GradientDrawable background = new GradientDrawable();
+        background.setCornerRadius(dp(14));
+        background.setColor(Color.TRANSPARENT);
+        background.setStroke(dp(1), Color.TRANSPARENT);
+        button.setBackground(background);
+        button.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View view) {
+                showSettingsSection(sectionName);
+                if (settingsFirst != null) settingsFirst.requestFocus();
+            }
+        });
+        button.setOnFocusChangeListener(new View.OnFocusChangeListener() {
+            @Override public void onFocusChange(View view, boolean focused) {
+                background.setColor(focused ? Color.parseColor("#B3202730") : Color.TRANSPARENT);
+                background.setStroke(dp(focused ? 2 : 1), focused ? GOLD : Color.TRANSPARENT);
+                label.setTextColor(focused ? WHITE : NAV);
+                icon.setColorFilter(focused ? GOLD : NAV);
+            }
+        });
+        return button;
+    }
+
+    /** Adds one actionable card to the current Taxis Settings section. */
+    private void addSettingsTile(String iconName, String title, String subtitle, View.OnClickListener action) {
+        LinearLayout tile = tileView(iconName, title, subtitle, action, null);
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, dp(82));
+        params.bottomMargin = dp(10);
+        settingsList.addView(tile, params);
+        if (settingsFirst == null) settingsFirst = tile;
+    }
+
+    /** Adds readable non-interactive information to the current settings section. */
+    private void addSettingsInfo(String title, String detail) {
+        LinearLayout block = new LinearLayout(this);
+        block.setOrientation(LinearLayout.VERTICAL);
+        block.setPadding(dp(20), dp(16), dp(20), dp(16));
+        TextView heading = text(18, WHITE, 2);
+        heading.setText(title);
+        TextView body = text(14, MUTED, 1);
+        body.setText(detail);
+        body.setPadding(0, dp(5), 0, 0);
+        block.addView(heading);
+        block.addView(body);
+        settingsList.addView(block, new LinearLayout.LayoutParams(-1, -2));
+    }
+
+    /** Replaces the right-hand settings content with the selected launcher section. */
+    private void showSettingsSection(final String sectionName) {
+        if (settingsList == null || settings == null) return;
+        TextView heading = (TextView) settings.getTag();
+        heading.setText(sectionName);
+        settingsList.removeAllViews();
+        settingsFirst = null;
+
+        if ("Weather".equals(sectionName)) {
+            addSettingsTile(ICON_TEMPERATURE, "Temperature units", useFahrenheit() ? "Fahrenheit (°F)" : "Celsius (°C)", new View.OnClickListener() {
+                @Override public void onClick(View view) {
+                    prefs.edit().putString("units", useFahrenheit() ? "c" : "f").apply();
+                    lTemp.setText(tempText());
+                    aWeather.setText(weatherLine());
+                    showSettingsSection(sectionName);
+                }
+            });
+            addSettingsTile(ICON_LOCATION, "Use TV location", "Clear the desktop-selected city and detect this TV's location", new View.OnClickListener() {
+                @Override public void onClick(View view) {
+                    prefs.edit().remove("city").remove("lat").remove("lon").remove("place").remove("location_source").apply();
+                    setPlace("");
+                    lastWeatherFetch = 0;
+                    refreshWeather(true);
+                    showSettingsSection(sectionName);
+                }
+            });
+            addSettingsTile(ICON_REFRESH, "Refresh weather", "Update the current place and forecast now", new View.OnClickListener() {
+                @Override public void onClick(View view) {
+                    lastWeatherFetch = 0;
+                    refreshWeather(true);
+                    Toast.makeText(MainActivity.this, "Refreshing weather…", Toast.LENGTH_SHORT).show();
+                }
+            });
+        } else if ("Clock".equals(sectionName)) {
+            final String clockFormat = prefs.getString("clock_format", "system");
+            String clockLabel = "system".equals(clockFormat) ? "Follow TV setting" : ("12".equals(clockFormat) ? "12-hour" : "24-hour");
+            addSettingsTile(ICON_CLOCK, "Clock format", clockLabel + "   ·   press OK to change", new View.OnClickListener() {
+                @Override public void onClick(View view) {
+                    String next = "system".equals(clockFormat) ? "12" : ("12".equals(clockFormat) ? "24" : "system");
+                    prefs.edit().putString("clock_format", next).apply();
+                    lastMinute = "";
+                    updateClock();
+                    showSettingsSection(sectionName);
+                }
+            });
+        } else if ("Apps".equals(sectionName)) {
+            final int columns = prefs.getInt("app_columns", 5);
+            addSettingsTile(ICON_APPS, "App grid", columns + " columns   ·   press OK to change", new View.OnClickListener() {
+                @Override public void onClick(View view) {
+                    int next = columns == 5 ? 4 : 5;
+                    prefs.edit().putInt("app_columns", next).apply();
+                    grid.setNumColumns(next);
+                    showSettingsSection(sectionName);
+                }
+            });
+        } else if ("Idle screen".equals(sectionName)) {
+            final int idleSeconds = prefs.getInt("idle_seconds", (int) (LANDING_IDLE_MS / 1000));
+            addSettingsTile(ICON_CLOCK, "Start after", idleSeconds + " seconds   ·   press OK to change", new View.OnClickListener() {
+                @Override public void onClick(View view) {
+                    int next = idleSeconds == 45 ? 90 : (idleSeconds == 90 ? 180 : 45);
+                    prefs.edit().putInt("idle_seconds", next).apply();
+                    bump();
+                    showSettingsSection(sectionName);
+                }
+            });
+            addSettingsTile(ICON_IDLE, "Preview Taxis Idle", "Start the idle screen now", new View.OnClickListener() {
+                @Override public void onClick(View view) { show(Mode.AMBIENT); }
+            });
+        } else if ("TV settings".equals(sectionName)) {
+            addSettingsTile(ICON_WIFI, "Wi-Fi networks", "Open the TV network list", new View.OnClickListener() {
+                @Override public void onClick(View view) { startSafe(new Intent(Settings.ACTION_WIFI_SETTINGS), "Not available on this TV"); }
+            });
+            addSettingsTile(ICON_BLUETOOTH, "Bluetooth", "Pair remotes, speakers, and headphones", new View.OnClickListener() {
+                @Override public void onClick(View view) { startSafe(new Intent(Settings.ACTION_BLUETOOTH_SETTINGS), "Not available on this TV"); }
+            });
+            addSettingsTile(ICON_PICTURE, "Picture", "Open the TV display and HDR controls", new View.OnClickListener() {
+                @Override public void onClick(View view) { startSafe(new Intent(Settings.ACTION_DISPLAY_SETTINGS), "Not available on this TV"); }
+            });
+            addSettingsTile(ICON_VOLUME, "Sound", "Open the TV audio output controls", new View.OnClickListener() {
+                @Override public void onClick(View view) { startSafe(new Intent(Settings.ACTION_SOUND_SETTINGS), "Not available on this TV"); }
+            });
+            addSettingsTile(ICON_DATE, "Date and time", "Open the TV clock and time-zone controls", new View.OnClickListener() {
+                @Override public void onClick(View view) { startSafe(new Intent(Settings.ACTION_DATE_SETTINGS), "Not available on this TV"); }
+            });
+            addSettingsTile(ICON_SETTINGS, "All TV settings", "Open Google TV settings", new View.OnClickListener() {
+                @Override public void onClick(View view) { openSystemSettings(); }
+            });
+        } else {
+            addSettingsInfo("Taxis Launcher " + launcherVersion(), "A quiet, remote-friendly home screen for Android TV.");
+            addSettingsInfo("Weather provider", "Open-Meteo supplies the weather forecast under CC BY 4.0.");
+        }
+        if (mode == Mode.SETTINGS && settingsFirst != null) {
+            settingsFirst.post(new Runnable() {
+                @Override public void run() { settingsFirst.requestFocus(); }
+            });
+        }
+    }
+
+    /** Reads the installed launcher version for the About section. */
+    private String launcherVersion() {
+        try {
+            return getPackageManager().getPackageInfo(getPackageName(), 0).versionName;
+        } catch (Exception e) {
+            return "";
+        }
+    }
+
+    // ------------------------------------------------------------------ Quick Controls panel
+    /** Builds the wide Quick Controls panel that leaves the landing wallpaper visible. */
     private View buildQuick() {
         FrameLayout wrap = new FrameLayout(this);
         quickPanel = new LinearLayout(this);
@@ -895,10 +1183,10 @@ public class MainActivity extends Activity {
         GradientDrawable pbg = new GradientDrawable();
         pbg.setColor(Color.parseColor("#F0111821"));
         pbg.setCornerRadii(new float[]{dp(24), dp(24), 0, 0, 0, 0, dp(24), dp(24)});
-        quickPanel.setBackgroundDrawable(pbg);
-        quickPanel.setPadding(dp(36), dp(44), dp(36), dp(20));
+        quickPanel.setBackground(pbg);
+        quickPanel.setPadding(dp(34), dp(38), dp(34), dp(20));
         TextView title = text(28, WHITE, 0);
-        title.setText("Quick settings");
+        title.setText("Quick Controls");
         title.setPadding(dp(4), 0, 0, dp(10));
         quickPanel.addView(title);
         ScrollView sv = new ScrollView(this);
@@ -907,31 +1195,34 @@ public class MainActivity extends Activity {
         quickList.setOrientation(LinearLayout.VERTICAL);
         sv.addView(quickList, new ViewGroup.LayoutParams(-1, -2));
         quickPanel.addView(sv, new LinearLayout.LayoutParams(-1, 0, 1f));
-        wrap.addView(quickPanel, new FrameLayout.LayoutParams(dp(500), -1, Gravity.END));
+        wrap.addView(quickPanel, new FrameLayout.LayoutParams(dp(600), -1, Gravity.END));
         return wrap;
     }
 
+    /** Opens Quick Controls and traps D-pad focus inside its panel. */
     private void openQuick() {
         if (mode != Mode.LANDING) return;
         mode = Mode.QUICK;
         ((ViewGroup) landing).setDescendantFocusability(ViewGroup.FOCUS_BLOCK_DESCENDANTS); // keep the D-pad inside the panel
         refreshQuick();
         quick.setVisibility(View.VISIBLE);
-        quickPanel.setTranslationX(dp(500));
+        quickPanel.setTranslationX(dp(600));
         quickPanel.animate().translationX(0).setDuration(420).setInterpolator(EASE).withLayer().start();
         landing.animate().alpha(0.3f).setDuration(380).start();
         if (quickFirst != null) quickFirst.requestFocus();
         bump();
     }
 
+    /** Closes Quick Controls and restores landing-page focus. */
     private void hideQuick() {
         ((ViewGroup) landing).setDescendantFocusability(ViewGroup.FOCUS_AFTER_DESCENDANTS);
-        quickPanel.animate().translationX(dp(500)).setDuration(320).setInterpolator(EASE).withLayer().withEndAction(new Runnable() {
+        quickPanel.animate().translationX(dp(600)).setDuration(320).setInterpolator(EASE).withLayer().withEndAction(new Runnable() {
             @Override public void run() { if (mode != Mode.QUICK) quick.setVisibility(View.GONE); }
         }).start();
         landing.animate().alpha(1f).setDuration(320).start();
     }
 
+    /** Adds a small divider title to the Quick Controls list. */
     private TextView section(String name) {
         TextView t = text(12, FAINT, 2);
         t.setText(name.toUpperCase());
@@ -941,33 +1232,50 @@ public class MainActivity extends Activity {
         return t;
     }
 
-    /** A plain row: title, small status line. Focus = the same soft white highlight as everywhere else. */
-    private LinearLayout tileView(String title, String sub, View.OnClickListener l, TextView[] out) {
+    /** Creates one large remote-focusable control tile with a gold focus border. */
+    private LinearLayout tileView(String iconName, String title, String sub, View.OnClickListener l, TextView[] out) {
         final LinearLayout t = new LinearLayout(this);
-        t.setOrientation(LinearLayout.VERTICAL);
-        t.setPadding(dp(20), dp(14), dp(20), dp(14));
+        t.setOrientation(LinearLayout.HORIZONTAL);
+        t.setGravity(Gravity.CENTER_VERTICAL);
+        t.setPadding(dp(18), dp(12), dp(18), dp(12));
+        final ImageView icon = iconView(iconName);
+        t.addView(icon, new LinearLayout.LayoutParams(dp(34), dp(34)));
+        LinearLayout copy = new LinearLayout(this);
+        copy.setOrientation(LinearLayout.VERTICAL);
+        copy.setPadding(dp(14), 0, 0, 0);
         TextView a = text(18, WHITE, 1);
         a.setText(title);
         TextView b = text(13, MUTED, 1);
         b.setText(sub);
         b.setPadding(0, dp(3), 0, 0);
-        t.addView(a);
-        t.addView(b);
+        copy.addView(a);
+        copy.addView(b);
+        t.addView(copy, new LinearLayout.LayoutParams(0, -2, 1f));
         t.setFocusable(true);
         t.setClickable(true);
         t.setOnClickListener(l);
-        final GradientDrawable hl = highlight(16);
-        t.setBackgroundDrawable(hl);
+        final GradientDrawable card = new GradientDrawable();
+        card.setCornerRadius(dp(16));
+        card.setColor(Color.parseColor("#B3202730"));
+        card.setStroke(dp(1), Color.parseColor("#4754606D"));
+        t.setBackground(card);
         t.setOnFocusChangeListener(new View.OnFocusChangeListener() {
-            @Override public void onFocusChange(View v, boolean has) { glow(v, hl, null, 0, 0, has); }
+            @Override public void onFocusChange(View v, boolean has) {
+                card.setStroke(dp(has ? 2 : 1), has ? GOLD : Color.parseColor("#4754606D"));
+                card.setColor(has ? Color.parseColor("#D12B281F") : Color.parseColor("#B3202730"));
+                icon.setColorFilter(has ? GOLD : NAV);
+                t.animate().scaleX(has ? 1.02f : 1f).scaleY(has ? 1.02f : 1f)
+                        .setDuration(160).setInterpolator(EASE).withLayer().start();
+            }
         });
         if (out != null) out[0] = b;
         return t;
     }
 
-    private TextView addTile(String title, String sub, View.OnClickListener l) {
+    /** Adds one full-width tile to Quick Controls. */
+    private TextView addTile(String iconName, String title, String sub, View.OnClickListener l) {
         TextView[] sref = new TextView[1];
-        LinearLayout t = tileView(title, sub, l, sref);
+        LinearLayout t = tileView(iconName, title, sub, l, sref);
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
         lp.bottomMargin = dp(4);
         quickList.addView(t, lp);
@@ -975,24 +1283,64 @@ public class MainActivity extends Activity {
         return sref[0];
     }
 
-    private void shortcut(String title, String sub, final String action) {
-        addTile(title, sub, new View.OnClickListener() {
+    /** Adds two equal Quick Controls tiles on one row and exposes their status labels when requested. */
+    private void addTilePair(String leftIcon, String leftTitle, String leftSub, View.OnClickListener leftAction, TextView[] leftOut,
+                             String rightIcon, String rightTitle, String rightSub, View.OnClickListener rightAction, TextView[] rightOut) {
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        LinearLayout left = tileView(leftIcon, leftTitle, leftSub, leftAction, leftOut);
+        LinearLayout right = tileView(rightIcon, rightTitle, rightSub, rightAction, rightOut);
+        LinearLayout.LayoutParams leftParams = new LinearLayout.LayoutParams(0, dp(92), 1f);
+        leftParams.rightMargin = dp(5);
+        LinearLayout.LayoutParams rightParams = new LinearLayout.LayoutParams(0, dp(92), 1f);
+        rightParams.leftMargin = dp(5);
+        row.addView(left, leftParams);
+        row.addView(right, rightParams);
+        quickList.addView(row, new LinearLayout.LayoutParams(-1, -2));
+        if (quickFirst == null) quickFirst = left;
+    }
+
+    /** Adds one Quick Controls shortcut that opens a protected TV settings page. */
+    private void shortcut(String iconName, String title, String sub, final String action) {
+        addTile(iconName, title, sub, new View.OnClickListener() {
             @Override public void onClick(View v) { startSafe(new Intent(action), "Not available on this TV"); }
         });
     }
 
+    /** Rebuilds Quick Controls from the TV's current network, input, sound, and weather state. */
     private void refreshQuick() {
         quickList.removeAllViews();
         quickFirst = null;
 
         section("Network");
-        wifiSub = addTile("Wi-Fi", wifiStatus(), new View.OnClickListener() {
-            @Override public void onClick(View v) { toggleWifi(); }
-        });
-        addTile("Connection", networkStatus(), new View.OnClickListener() {
-            @Override public void onClick(View v) { startSafe(new Intent(Settings.ACTION_WIRELESS_SETTINGS), "Not available on this TV"); }
-        });
-        shortcut("Choose a Wi-Fi network", "Opens the network list", Settings.ACTION_WIFI_SETTINGS);
+        TextView[] wifiRef = new TextView[1];
+        addTilePair(ICON_WIFI, "Wi-Fi", wifiStatus(), new View.OnClickListener() {
+                    @Override public void onClick(View v) { toggleWifi(); }
+                }, wifiRef,
+                ICON_WIFI, "Connection", networkStatus(), new View.OnClickListener() {
+                    @Override public void onClick(View v) { startSafe(new Intent(Settings.ACTION_WIRELESS_SETTINGS), "Not available on this TV"); }
+                }, null);
+        wifiSub = wifiRef[0];
+
+        section("Sound and weather");
+        TextView[] volumeRef = new TextView[1];
+        addTilePair(ICON_VOLUME, "Volume \u2212", volumeText(), new View.OnClickListener() {
+                    @Override public void onClick(View v) { changeVolume(AudioManager.ADJUST_LOWER); }
+                }, volumeRef,
+                ICON_VOLUME, "Volume +", "Louder", new View.OnClickListener() {
+                    @Override public void onClick(View v) { changeVolume(AudioManager.ADJUST_RAISE); }
+                }, null);
+        volSub = volumeRef[0];
+        addTilePair(ICON_WEATHER, "Weather", "Refresh now", new View.OnClickListener() {
+                    @Override public void onClick(View v) {
+                        lastWeatherFetch = 0;
+                        refreshWeather(true);
+                        Toast.makeText(MainActivity.this, "Refreshing weather…", Toast.LENGTH_SHORT).show();
+                    }
+                }, null,
+                ICON_IDLE, "Screensaver", "Preview Taxis Idle", new View.OnClickListener() {
+                    @Override public void onClick(View v) { show(Mode.AMBIENT); }
+                }, null);
 
         section("Inputs");
         boolean any = false;
@@ -1003,7 +1351,7 @@ public class MainActivity extends Activity {
             for (final TvInputInfo info : inputs) {
                 String label = String.valueOf(info.loadLabel(this));
                 final String id = info.getId();
-                addTile(label, "Switch to this input", new View.OnClickListener() {
+                addTile(ICON_INPUT, label, "Switch to this input", new View.OnClickListener() {
                     @Override public void onClick(View v) {
                         startSafe(new Intent(Intent.ACTION_VIEW, TvContract.buildChannelUriForPassthroughInput(id)), "Could not switch input");
                     }
@@ -1020,30 +1368,12 @@ public class MainActivity extends Activity {
             quickList.addView(n);
         }
 
-        section("Sound");
-        LinearLayout row = new LinearLayout(this);
-        row.setOrientation(LinearLayout.HORIZONTAL);
-        TextView[] ref = new TextView[1];
-        LinearLayout down = tileView("Volume \u2212", volumeText(), new View.OnClickListener() {
-            @Override public void onClick(View v) { changeVolume(AudioManager.ADJUST_LOWER); }
-        }, ref);
-        volSub = ref[0];
-        LinearLayout up = tileView("Volume +", "louder", new View.OnClickListener() {
-            @Override public void onClick(View v) { changeVolume(AudioManager.ADJUST_RAISE); }
-        }, null);
-        LinearLayout.LayoutParams h1 = new LinearLayout.LayoutParams(0, -2, 1f);
-        h1.rightMargin = dp(4);
-        LinearLayout.LayoutParams h2 = new LinearLayout.LayoutParams(0, -2, 1f);
-        h2.leftMargin = dp(4);
-        row.addView(down, h1);
-        row.addView(up, h2);
-        quickList.addView(row, new LinearLayout.LayoutParams(-1, -2));
-
-        section("Shortcuts");
-        shortcut("Bluetooth", "Pair remotes and headphones", Settings.ACTION_BLUETOOTH_SETTINGS);
-        shortcut("Display", "Resolution, HDR and picture", Settings.ACTION_DISPLAY_SETTINGS);
-        shortcut("Sound settings", "Audio output and surround", Settings.ACTION_SOUND_SETTINGS);
-        shortcut("Date and time", "Clock and time zone", Settings.ACTION_DATE_SETTINGS);
+        section("TV settings");
+        shortcut(ICON_WIFI, "Choose a Wi-Fi network", "Opens the network list", Settings.ACTION_WIFI_SETTINGS);
+        shortcut(ICON_BLUETOOTH, "Bluetooth", "Pair remotes and headphones", Settings.ACTION_BLUETOOTH_SETTINGS);
+        shortcut(ICON_PICTURE, "Picture", "Resolution, HDR and display", Settings.ACTION_DISPLAY_SETTINGS);
+        shortcut(ICON_VOLUME, "Sound", "Audio output and surround", Settings.ACTION_SOUND_SETTINGS);
+        shortcut(ICON_DATE, "Date and time", "Clock and time zone", Settings.ACTION_DATE_SETTINGS);
     }
 
     private WifiManager wifi() { return (WifiManager) getApplicationContext().getSystemService(Context.WIFI_SERVICE); }
