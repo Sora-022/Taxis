@@ -8,7 +8,20 @@ A safe, reversible Windows tool for simplifying Android TV, Google TV, and Amazo
 
 Taxis can switch off selected preinstalled apps, install Taxis Launcher, manage the Home button, and restore recorded settings. Apps are disabled—not uninstalled—and cleaning sessions can be undone.
 
-![Taxis Results screen](assets/images/gui-results.png)
+## Taxis desktop app
+
+![Taxis dashboard](assets/images/taxis-dashboard.png)
+
+<table>
+  <tr>
+    <th width="50%">Connect to your TV</th>
+    <th width="50%">Taxis Launcher settings</th>
+  </tr>
+  <tr>
+    <td><img src="assets/images/taxis-connect.png" alt="Taxis Connect screen"></td>
+    <td><img src="assets/images/taxis-launcher-settings.png" alt="Taxis Launcher settings with restart buttons"></td>
+  </tr>
+</table>
 
 ## Before and after
 
@@ -69,6 +82,9 @@ The included launcher provides:
 - Clock, date, place, and weather
 - Custom backgrounds
 - An idle screensaver
+- Remote-friendly Quick Controls
+- Taxis Settings for weather, clock, apps, and idle options
+- Restart Taxis Launcher or open Google TV Settings for manual TV restart steps
 - Optional Home-button redirect
 
 Taxis keeps Google TV Home enabled for reliable startup. The optional Home redirect uses Android Accessibility only to notice when Google TV Home opens and return to Taxis Launcher.
