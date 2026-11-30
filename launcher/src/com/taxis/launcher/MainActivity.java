@@ -861,6 +861,12 @@ public class MainActivity extends Activity {
     /** Opens the complete Google TV settings screen only from the labeled TV settings section. */
     private void openSystemSettings() { startSafe(new Intent(Settings.ACTION_SETTINGS), "Settings are not available"); }
 
+    /** Opens TV Bluetooth settings and explains where to go if unavailable. */
+    private void openBluetoothSettings() {
+        startSafe(new Intent(Settings.ACTION_BLUETOOTH_SETTINGS),
+                "Bluetooth page unavailable. Open Google TV Settings to pair devices.");
+    }
+
     /** Starts a system activity and explains when the TV does not provide it. */
     private void startSafe(Intent i, String failMsg) {
         try {
@@ -986,7 +992,29 @@ public class MainActivity extends Activity {
         rail.addView(brand);
         String[] sections = {"Weather", "Clock", "Apps", "Idle screen", "TV settings", "About"};
         String[] sectionIcons = {ICON_WEATHER, ICON_CLOCK, ICON_APPS, ICON_IDLE, ICON_SETTINGS, ICON_INFO};
-        for (int i = 0; i < sections.length; i++) rail.addView(settingsNavButton(sectionIcons[i], sections[i]));
+        for (int i = 0; i < sections.length; i++) {
+            final String sectionName = sections[i];
+            rail.addView(settingsNavButton(sectionIcons[i], sectionName, new View.OnClickListener() {
+                /** Opens the selected section and focuses its first setting. */
+                @Override public void onClick(View view) {
+                    showSettingsSection(sectionName);
+                    if (settingsFirst != null) settingsFirst.requestFocus();
+                }
+            }));
+        }
+        rail.addView(settingsNavButton(ICON_REFRESH, "Restart Taxis", new View.OnClickListener() {
+            /** Restarts the launcher screen. */
+            @Override public void onClick(View view) { recreate(); }
+        }));
+        rail.addView(settingsNavButton(ICON_SETTINGS, "Restart TV", new View.OnClickListener() {
+            /** Opens TV settings and guides the user to the restart option. */
+            @Override public void onClick(View view) {
+                Toast.makeText(MainActivity.this,
+                        "To restart TV, choose System > Restart in Google TV Settings.",
+                        Toast.LENGTH_LONG).show();
+                openSystemSettings();
+            }
+        }));
         shell.addView(rail, new LinearLayout.LayoutParams(dp(250), -1));
 
         LinearLayout content = new LinearLayout(this);
@@ -1007,8 +1035,8 @@ public class MainActivity extends Activity {
         return frame;
     }
 
-    /** Creates one left-rail button that opens a Taxis Settings section. */
-    private View settingsNavButton(String iconName, final String sectionName) {
+    /** Creates one left-rail button with its supplied action. */
+    private View settingsNavButton(String iconName, String sectionName, View.OnClickListener action) {
         final LinearLayout button = new LinearLayout(this);
         button.setOrientation(LinearLayout.HORIZONTAL);
         button.setGravity(Gravity.CENTER_VERTICAL);
@@ -1026,12 +1054,7 @@ public class MainActivity extends Activity {
         background.setColor(Color.TRANSPARENT);
         background.setStroke(dp(1), Color.TRANSPARENT);
         button.setBackground(background);
-        button.setOnClickListener(new View.OnClickListener() {
-            @Override public void onClick(View view) {
-                showSettingsSection(sectionName);
-                if (settingsFirst != null) settingsFirst.requestFocus();
-            }
-        });
+        button.setOnClickListener(action);
         button.setOnFocusChangeListener(new View.OnFocusChangeListener() {
             @Override public void onFocusChange(View view, boolean focused) {
                 background.setColor(focused ? Color.parseColor("#B3202730") : Color.TRANSPARENT);
@@ -1140,7 +1163,7 @@ public class MainActivity extends Activity {
                 @Override public void onClick(View view) { startSafe(new Intent(Settings.ACTION_WIFI_SETTINGS), "Not available on this TV"); }
             });
             addSettingsTile(ICON_BLUETOOTH, "Bluetooth", "Pair remotes, speakers, and headphones", new View.OnClickListener() {
-                @Override public void onClick(View view) { startSafe(new Intent(Settings.ACTION_BLUETOOTH_SETTINGS), "Not available on this TV"); }
+                @Override public void onClick(View view) { openBluetoothSettings(); }
             });
             addSettingsTile(ICON_PICTURE, "Picture", "Open the TV display and HDR controls", new View.OnClickListener() {
                 @Override public void onClick(View view) { startSafe(new Intent(Settings.ACTION_DISPLAY_SETTINGS), "Not available on this TV"); }
@@ -1370,7 +1393,9 @@ public class MainActivity extends Activity {
 
         section("TV settings");
         shortcut(ICON_WIFI, "Choose a Wi-Fi network", "Opens the network list", Settings.ACTION_WIFI_SETTINGS);
-        shortcut(ICON_BLUETOOTH, "Bluetooth", "Pair remotes and headphones", Settings.ACTION_BLUETOOTH_SETTINGS);
+        addTile(ICON_BLUETOOTH, "Bluetooth", "Pair remotes and headphones", new View.OnClickListener() {
+            @Override public void onClick(View view) { openBluetoothSettings(); }
+        });
         shortcut(ICON_PICTURE, "Picture", "Resolution, HDR and display", Settings.ACTION_DISPLAY_SETTINGS);
         shortcut(ICON_VOLUME, "Sound", "Audio output and surround", Settings.ACTION_SOUND_SETTINGS);
         shortcut(ICON_DATE, "Date and time", "Clock and time zone", Settings.ACTION_DATE_SETTINGS);
