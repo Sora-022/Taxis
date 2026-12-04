@@ -7,6 +7,7 @@ import json, os, queue, re, shutil, subprocess, sys, threading, time, urllib.req
 import tkinter as tk
 import tkinter.font as tkfont
 from concurrent.futures import ThreadPoolExecutor
+from datetime import datetime
 from pathlib import Path
 from tkinter import filedialog, messagebox, ttk
 
@@ -53,6 +54,24 @@ THEMES = {
                           muted="#d0d0d0", accent="#ffff00", accent_fg="#000000", ok="#00ff66", bad="#ff4d4d", border="#ffffff"),
 }
 TEXT_SIZES = {"Small": 9, "Normal": 10, "Large": 12, "Extra large": 14}
+
+
+# Returns a friendly greeting for the dashboard at the supplied local hour.
+def greeting_for_hour(hour):
+    if hour < 12:
+        return "Good morning"
+    if hour < 18:
+        return "Good afternoon"
+    return "Good evening"
+
+
+# Returns whether one saved session contains anything Undo can restore.
+def session_is_recoverable(session):
+    if session.get("reverted"):
+        return False
+    actions = session.get("actions") or {}
+    reversible_keys = ("disabled", "home_set", "hidden_packages", "hidden_components", "stock_hidden", "screensaver")
+    return any(actions.get(key) for key in reversible_keys) or isinstance(actions.get("home_redirect"), dict)
 
 
 def safe_name(s):
@@ -1036,6 +1055,17 @@ HOW_TO = (
     "Keep the TV awake while you work. Not supported: Samsung (Tizen), LG (webOS), Roku, Apple TV.")
 
 
+# Provides a scrollbar that appears only when its connected content overflows.
+class AutoScrollbar(ttk.Scrollbar):
+    # Updates the thumb range and hides the empty scrollbar track when unused.
+    def set(self, first, last):
+        if float(first) <= 0 and float(last) >= 1:
+            self.grid_remove()
+        else:
+            self.grid()
+        super().set(first, last)
+
+
 class ScrollList(ttk.Frame):
     """A scrollable column of rows (used for the big, readable app list)."""
 
@@ -1044,7 +1074,7 @@ class ScrollList(ttk.Frame):
         self.columnconfigure(0, weight=1)
         self.rowconfigure(0, weight=1)
         self.canvas = tk.Canvas(self, highlightthickness=0, bd=0, yscrollincrement=24)
-        self.sb = ttk.Scrollbar(self, orient="vertical", command=self.canvas.yview)
+        self.sb = AutoScrollbar(self, orient="vertical", command=self.canvas.yview)
         self.canvas.configure(yscrollcommand=self.sb.set)
         self.canvas.grid(row=0, column=0, sticky="nsew")
         self.sb.grid(row=0, column=1, sticky="ns")
@@ -1121,7 +1151,8 @@ TIER_INFO = {
     "medium": ("Medium", "Adds a few extras. Read each line before ticking it."),
     "aggressive": ("Aggressive", "Mostly for Fire TV. Can stop updates, so most people should skip it."),
 }
-SECTIONS = [("overview", "Overview"), ("clean", "Clean apps"), ("launcher", "Taxis Home"), ("undo", "Undo"), ("results", "Results")]
+SECTIONS = [("overview", "Home"), ("clean", "Clean apps"), ("launcher", "Taxis Home"),
+            ("undo", "Recovery"), ("results", "Activity")]
 
 
 class App:
@@ -1149,8 +1180,13 @@ class App:
         self.avail = set(tkfont.families(root))
         self.fname = self.prefs.get("font") or AUTO_FONT
         self.font_choices = [AUTO_FONT] + [f for f in FONT_CHOICES if f in self.avail] + [MORE_FONTS]
+        self.theme_var = tk.StringVar(value=self.tname)
+        self.size_var = tk.StringVar(value=self.sname)
+        self.font_var = tk.StringVar(value=self.fname if self.fname in self.font_choices else AUTO_FONT)
+        self.font_box = None
         self._conn_kind = "bad"
         self._sum_kind = None
+        self.current_operation = None
 
         root.title("Taxis — your TV, simplified")
         root.geometry("1080x740")
@@ -1164,10 +1200,9 @@ class App:
         except tk.TclError:
             pass
         root.columnconfigure(0, weight=1)
-        root.rowconfigure(1, weight=1)
-        self._build_topbar()
+        root.rowconfigure(0, weight=1)
         self.container = ttk.Frame(root)
-        self.container.grid(row=1, column=0, sticky="nsew")
+        self.container.grid(row=0, column=0, sticky="nsew")
         self.container.columnconfigure(0, weight=1)
         self.container.rowconfigure(0, weight=1)
         self.pages = {}
@@ -1231,6 +1266,8 @@ class App:
                         ("Row.TFrame", t["field"]), ("RowOn.TFrame", t["sel"])):
             s.configure(st, background=bgc)
         s.configure("Card.TFrame", background=t["panel"], bordercolor=t["border"], relief="solid", borderwidth=1)
+        s.configure("PrimaryCard.TFrame", background=t["panel"], bordercolor=t["accent"], relief="solid", borderwidth=2)
+        s.configure("Device.TFrame", background=t["panel"], bordercolor=t["border"], relief="solid", borderwidth=1)
         pad = int(size * 1.0)
         for name, bgc, fgc in (("TLabel", t["bg"], t["fg"]), ("Card.TLabel", t["panel"], t["fg"]),
                                ("Muted.TLabel", t["bg"], t["muted"]), ("CardMuted.TLabel", t["panel"], t["muted"]),
@@ -1254,6 +1291,10 @@ class App:
               foreground=[("disabled", t["muted"])])
         s.configure("Big.Accent.TButton", font=self.fonts["big"], padding=(18, 10))
         s.configure("Card.TButton", font=self.fonts["big"], padding=(16, 12), justify="center")
+        s.configure("Danger.TButton", background=t["panel"], foreground=t["bad"], bordercolor=t["bad"],
+                    relief="solid", borderwidth=1, font=self.fonts["bold"], padding=(14, 8))
+        s.map("Danger.TButton", background=[("active", t["sel"]), ("disabled", t["panel"])],
+              foreground=[("disabled", t["muted"])])
         s.configure("Nav.TButton", background=t["panel"], foreground=t["fg"], bordercolor=t["panel"], focuscolor=t["panel"], anchor="w",
                     relief="flat", font=self.fonts["big"], padding=(16, 10))
         s.map("Nav.TButton", background=[("disabled", t["panel"]), ("active", t["sel"])], foreground=[("disabled", t["muted"])])
@@ -1267,6 +1308,10 @@ class App:
         s.configure("Link.TButton", background=t["bg"], foreground=t["accent"], bordercolor=t["bg"], focuscolor=t["bg"],
                     relief="flat", padding=(8, 4), font=self.fonts["bold"])
         s.map("Link.TButton", background=[("active", t["sel"]), ("disabled", t["bg"])], foreground=[("disabled", t["muted"])])
+        s.configure("PanelLink.TButton", background=t["panel"], foreground=t["accent"], bordercolor=t["panel"],
+                    focuscolor=t["panel"], relief="flat", padding=(8, 4), font=self.fonts["bold"])
+        s.map("PanelLink.TButton", background=[("active", t["sel"]), ("disabled", t["panel"])],
+              foreground=[("disabled", t["muted"])])
         for w, bgc in (("TCheckbutton", t["bg"]), ("TRadiobutton", t["bg"]), ("Card.TRadiobutton", t["panel"]),
                        ("Card.TCheckbutton", t["panel"]), ("Row.TCheckbutton", t["field"]), ("RowOn.TCheckbutton", t["sel"])):
             s.configure(w, background=bgc, foreground=t["fg"], indicatorbackground=t["field"], indicatorforeground=t["fg"],
@@ -1291,6 +1336,7 @@ class App:
         self.alist.retheme(t["bg"])
         self.lscroll.retheme(t["bg"])
         self.connect_scroll.retheme(t["bg"])
+        self.ov_scroll.retheme(t["bg"])
         self.log.configure(bg=t["field"], fg=t["fg"], insertbackground=t["fg"], selectbackground=t["sel"])
         for tag, col in (("ok", t["ok"]), ("fail", t["bad"]), ("info", t["muted"]), ("det", t["muted"]), ("tgt", t["fg"])):
             self.log.tag_configure(tag, foreground=col)
@@ -1298,14 +1344,19 @@ class App:
         self.sess.tag_configure("x", foreground=t["fg"])
         self._recolor_status()
         self._style_nav()
+        self.connect_indicator.configure(bg=t["accent"])
         self._draw_preview()
         for pkg in self.rows:
             self._restyle_row(pkg)
 
+    # Reapplies live status colors after a theme or connection change.
     def _recolor_status(self):
         pal = {"ok": self.t["ok"], "bad": self.t["bad"]}
         self.conn_lbl.configure(foreground=pal.get(self._conn_kind, self.t["fg"]))
         self.summary.configure(foreground=pal.get(self._sum_kind, self.t["fg"]))
+        if hasattr(self, "work_connection"):
+            self.work_connection.configure(foreground=self.t["ok"] if self.eng.serial else self.t["muted"])
+            self.ov_health_conn.configure(foreground=self.t["ok"] if self.eng.serial else self.t["muted"])
 
     def on_theme(self, _e=None):
         self.tname, self.t = self.theme_var.get(), THEMES[self.theme_var.get()]
@@ -1326,13 +1377,15 @@ class App:
             return self.open_font_picker()
         self.set_font(choice)
 
+    # Applies and saves one font choice from either appearance dialog.
     def set_font(self, name):
         self.fname = name
         self.prefs["font"] = name
         save_prefs(self.prefs)
         if name not in self.font_choices:
             self.font_choices.insert(len(self.font_choices) - 1, name)
-            self.font_box.configure(values=self.font_choices)
+            if self.font_box is not None and self.font_box.winfo_exists():
+                self.font_box.configure(values=self.font_choices)
         self.font_var.set(name)
         self.apply_look()
 
@@ -1352,7 +1405,7 @@ class App:
         lb = tk.Listbox(win, activestyle="none", bg=self.t["field"], fg=self.t["fg"], selectbackground=self.t["accent"],
                         selectforeground=self.t["accent_fg"], highlightthickness=0, borderwidth=0, exportselection=False)
         lb.grid(row=2, column=0, sticky="nsew", padx=12, pady=8)
-        sb = ttk.Scrollbar(win, command=lb.yview)
+        sb = AutoScrollbar(win, command=lb.yview)
         sb.grid(row=2, column=1, sticky="ns", pady=8, padx=(0, 8))
         lb.configure(yscrollcommand=sb.set)
         prev = tk.Label(win, text="The quick brown fox jumps over the lazy dog 0123456789", bg=self.t["panel"], fg=self.t["fg"],
@@ -1400,9 +1453,9 @@ class App:
                 return
             w = getattr(w, "master", None)
 
-    # Hides optional toolbar and device details when the window becomes narrow.
+    # Reflows the dashboard and trims optional device details for narrow windows.
     def _on_resize(self, event):
-        """Hide optional appearance controls when the window is narrow so core actions remain usable."""
+        """Keep the dashboard usable when the window is narrowed or minimized."""
         if event.widget is not self.root:
             return
         px = max(26, (event.width - 1180) // 2)
@@ -1414,110 +1467,182 @@ class App:
         if compact == self._compact:
             return
         self._compact = compact
-        for widget in self.appearance_widgets:
-            (widget.grid_remove if compact else widget.grid)()
-        (self.side_info.grid_remove if compact else self.side_info.grid)()
+        self.side.configure(width=184 if compact else 216)
+        self.connect_side.configure(width=184 if compact else 216)
+        (self.device_detail.grid_remove if compact else self.device_detail.grid)()
+        self._layout_connect(compact)
+        self._layout_overview(compact)
 
-    # ------------------------------------------------------------ top bar
-    # Builds the compact brand, rescue and optional appearance toolbar.
-    def _build_topbar(self):
-        bar = ttk.Frame(self.root, style="Side.TFrame", padding=(18, 10))
-        bar.grid(row=0, column=0, sticky="ew")
-        bar.columnconfigure(1, weight=1)
-        brand_options = {"image": self.header_icon, "compound": "left"} if self.header_icon else {}
-        ttk.Label(bar, text="Taxis", style="Brand.TLabel", **brand_options).grid(row=0, column=0, sticky="w")
-        ttk.Button(bar, text="Rescue TV", command=self.on_rescue).grid(row=0, column=1, sticky="w", padx=22)
-        self.appearance_widgets = []
-        for col, (label, var, vals, w, handler) in enumerate((
-                ("Theme", "theme_var", list(THEMES), 13, self.on_theme),
-                ("Text size", "size_var", list(TEXT_SIZES), 11, self.on_size),
-                ("Font", "font_var", self.font_choices, 18, self.on_font))):
-            lab = ttk.Label(bar, text=label, style="SideMuted.TLabel")
-            lab.grid(row=0, column=2 + col * 2, padx=(16, 5))
-            v = tk.StringVar(value={"theme_var": self.tname, "size_var": self.sname,
-                                    "font_var": self.fname if self.fname in self.font_choices else AUTO_FONT}[var])
-            setattr(self, var, v)
-            c = ttk.Combobox(bar, textvariable=v, values=vals, width=w, state="readonly")
-            c.grid(row=0, column=3 + col * 2)
-            c.bind("<<ComboboxSelected>>", handler)
-            self.appearance_widgets.extend((lab, c))
-            if var == "font_var":
-                self.font_box = c
+    # Opens the saved theme, text-size and font controls away from primary actions.
+    def open_settings(self):
+        win = tk.Toplevel(self.root)
+        win.title("Taxis settings")
+        win.geometry("430x260")
+        win.resizable(False, False)
+        win.transient(self.root)
+        win.configure(bg=self.t["bg"])
+        win.columnconfigure(1, weight=1)
+        ttk.Label(win, text="Appearance", style="H2.TLabel", font=self.fonts["h2"]).grid(
+            row=0, column=0, columnspan=2, sticky="w", padx=20, pady=(20, 14))
+        controls = (
+            ("Theme", self.theme_var, list(THEMES), self.on_theme),
+            ("Text size", self.size_var, list(TEXT_SIZES), self.on_size),
+            ("Font", self.font_var, self.font_choices, self.on_font),
+        )
+        for row, (label, variable, values, handler) in enumerate(controls, start=1):
+            ttk.Label(win, text=label).grid(row=row, column=0, sticky="w", padx=(20, 12), pady=7)
+            box = ttk.Combobox(win, textvariable=variable, values=values, state="readonly")
+            box.grid(row=row, column=1, sticky="ew", padx=(0, 20), pady=7)
+            box.bind("<<ComboboxSelected>>", handler)
+            if label == "Font":
+                self.font_box = box
+        ttk.Button(win, text="Close", command=win.destroy).grid(
+            row=4, column=1, sticky="e", padx=20, pady=(14, 20))
 
     # ------------------------------------------------------------ connect page
-    def _card(self, parent, row, title, sub=None):
-        card = ttk.Frame(parent, style="Card.TFrame", padding=18)
-        card.grid(row=row, column=0, sticky="ew", pady=7)
-        card.columnconfigure(0, weight=1)
-        ttk.Label(card, text=title, style="CardH2.TLabel").grid(row=0, column=0, sticky="w")
-        if sub:
-            ttk.Label(card, text=sub, style="CardMuted.TLabel", wraplength=800, justify="left").grid(row=1, column=0, sticky="w", pady=(3, 10))
-        return card
-
-    # Builds a scrollable, beginner-friendly connection page for small windows.
+    # Builds the saved-TV, network-scan and manual connection Welcome page.
     def _build_connect(self, page):
-        page.columnconfigure(0, weight=1)
+        page.columnconfigure(1, weight=1)
         page.rowconfigure(0, weight=1)
+
+        self.connect_side = ttk.Frame(page, style="Side.TFrame", padding=(0, 20, 0, 16), width=216)
+        self.connect_side.grid(row=0, column=0, sticky="ns")
+        self.connect_side.grid_propagate(False)
+        self.connect_side.columnconfigure(0, weight=1)
+        self.connect_side.rowconfigure(20, weight=1)
+        brand_options = {"image": self.header_icon, "compound": "left"} if self.header_icon else {}
+        ttk.Label(self.connect_side, text="Taxis", style="Brand.TLabel", **brand_options).grid(
+            row=0, column=0, sticky="w", padx=16, pady=(0, 18))
+        connect_row = ttk.Frame(self.connect_side, style="Side.TFrame")
+        connect_row.grid(row=1, column=0, sticky="ew")
+        connect_row.columnconfigure(1, weight=1)
+        self.connect_indicator = tk.Frame(connect_row, width=3, bd=0, highlightthickness=0, bg=self.t["accent"])
+        self.connect_indicator.grid(row=0, column=0, sticky="ns")
+        ttk.Label(connect_row, text="Connect", style="Side.TLabel", font=self.fonts["big"], padding=(16, 12)).grid(
+            row=0, column=1, sticky="ew")
+        ttk.Button(self.connect_side, text="Help", style="Nav.TButton",
+                   command=lambda: messagebox.showinfo("Connect your TV", HOW_TO)).grid(row=2, column=0, sticky="ew")
+        connect_bottom = ttk.Frame(self.connect_side, style="Side.TFrame", padding=(16, 0))
+        connect_bottom.grid(row=21, column=0, sticky="sew")
+        connect_bottom.columnconfigure(0, weight=1)
+        ttk.Button(connect_bottom, text="Settings", command=self.open_settings).grid(row=0, column=0, sticky="ew")
+        ttk.Button(connect_bottom, text="Buy me a coffee", style="PanelLink.TButton", command=self.on_coffee).grid(
+            row=1, column=0, sticky="w", pady=(10, 0))
+
         self.connect_scroll = ScrollList(page)
-        self.connect_scroll.grid(row=0, column=0, sticky="nsew")
+        self.connect_scroll.grid(row=0, column=1, sticky="nsew")
         self.connect_scroll.inner.columnconfigure(0, weight=1)
-        wrap = ttk.Frame(self.connect_scroll.inner, padding=(28, 12))
-        self.connect_wrap = wrap
-        wrap.grid(row=0, column=0, sticky="ew")
-        wrap.columnconfigure(0, weight=1)
-        ttk.Label(wrap, text="Welcome to Taxis", style="Title.TLabel").grid(row=0, column=0, sticky="w")
-        ttk.Label(wrap, text="A simpler home screen and safer controls for your TV.\n"
-                             "System apps are never deleted, and Undo keeps Taxis Launcher installed.", style="Muted.TLabel", justify="left").grid(row=1, column=0, sticky="w", pady=(2, 8))
-        self.adb_lbl = ttk.Label(wrap, text="", style="Bad.TLabel", justify="left", wraplength=820)
-        self.adb_lbl.grid(row=2, column=0, sticky="w")
+        self.connect_wrap = ttk.Frame(self.connect_scroll.inner, padding=(28, 20))
+        self.connect_wrap.grid(row=0, column=0, sticky="ew")
+        self.connect_wrap.columnconfigure(0, weight=1)
+        ttk.Label(self.connect_wrap, text="Connect to your TV", style="Title.TLabel").grid(row=0, column=0, sticky="w")
+        ttk.Label(self.connect_wrap, text="Choose a saved TV or find a new one.", style="Muted.TLabel").grid(
+            row=1, column=0, sticky="w", pady=(2, 14))
+        self.adb_lbl = ttk.Label(self.connect_wrap, text="", style="Bad.TLabel", justify="left", wraplength=900)
+        self.adb_lbl.grid(row=2, column=0, sticky="w", pady=(0, 8))
         self.adb_lbl.grid_remove()
 
-        c1 = self._card(wrap, 3, "1   Prepare your TV", "Turn on debugging on the TV once (about a minute). Keep the TV awake and on the same Wi-Fi as this computer.")
-        ttk.Button(c1, text="Show me how", command=lambda: messagebox.showinfo("Turn on debugging", HOW_TO)).grid(row=2, column=0, sticky="w")
+        self.saved_card = ttk.Frame(self.connect_wrap, style="PrimaryCard.TFrame", padding=18)
+        self.saved_card.grid(row=3, column=0, sticky="ew", pady=(0, 14))
+        self.saved_card.columnconfigure(1, weight=1)
+        ttk.Label(self.saved_card, text="Your TV", style="CardH2.TLabel").grid(
+            row=0, column=0, columnspan=3, sticky="w", pady=(0, 12))
+        self.saved_name = ttk.Label(self.saved_card, text="Saved TV", style="Card.TLabel", font=self.fonts["big"])
+        self.saved_name.grid(row=1, column=0, sticky="w")
+        self.saved_detail = ttk.Label(self.saved_card, text="", style="CardMuted.TLabel")
+        self.saved_detail.grid(row=1, column=1, sticky="w", padx=18)
+        self.btn_saved_connect = ttk.Button(self.saved_card, text="Connect", style="Accent.TButton",
+                                            command=self.on_connect_saved)
+        self.btn_saved_connect.grid(row=1, column=2, sticky="e")
 
-        c2 = self._card(wrap, 4, "2   Connect")
-        f = ttk.Frame(c2, style="Flat.TFrame")
-        f.grid(row=2, column=0, sticky="w")
-        ttk.Label(f, text="TV IP address", style="Card.TLabel").grid(row=0, column=0)
-        self.ip = tk.StringVar()
-        self.ip_box = ttk.Combobox(f, textvariable=self.ip, width=18)
-        self.ip_box.grid(row=0, column=1, padx=8)
+        self.connect_choices = ttk.Frame(self.connect_wrap)
+        self.connect_choices.grid(row=4, column=0, sticky="ew")
+        self.connect_choices.columnconfigure((0, 1), weight=1, uniform="connect")
+        self.scan_card = ttk.Frame(self.connect_choices, style="Card.TFrame", padding=18)
+        self.scan_card.columnconfigure(0, weight=1)
+        ttk.Label(self.scan_card, text="Find a new TV", style="CardH2.TLabel").grid(row=0, column=0, sticky="w")
+        ttk.Label(self.scan_card, text="Scan your network for a compatible TV.", style="CardMuted.TLabel",
+                  wraplength=360).grid(row=1, column=0, sticky="w", pady=(6, 16))
+        self.btn_scan = ttk.Button(self.scan_card, text="Scan network", style="Accent.TButton", command=self.on_scan)
+        self.btn_scan.grid(row=2, column=0, sticky="ew")
+        ttk.Button(self.scan_card, text="Show setup guide", style="PanelLink.TButton",
+                   command=lambda: messagebox.showinfo("Turn on debugging", HOW_TO)).grid(
+            row=3, column=0, sticky="w", pady=(10, 0))
+
+        self.manual_card = ttk.Frame(self.connect_choices, style="Card.TFrame", padding=18)
+        self.manual_card.columnconfigure(0, weight=1)
+        ttk.Label(self.manual_card, text="Connect manually", style="CardH2.TLabel").grid(
+            row=0, column=0, columnspan=3, sticky="w")
+        ttk.Label(self.manual_card, text="Enter your TV's IP address and port.", style="CardMuted.TLabel").grid(
+            row=1, column=0, columnspan=3, sticky="w", pady=(6, 14))
+        ttk.Label(self.manual_card, text="IP address", style="Card.TLabel").grid(row=2, column=0, sticky="w")
+        ttk.Label(self.manual_card, text="Port", style="Card.TLabel").grid(row=2, column=1, sticky="w", padx=(10, 0))
+        self.ip = tk.StringVar(value=self.prefs.get("last_ip", ""))
+        self.ip_box = ttk.Combobox(self.manual_card, textvariable=self.ip, width=18)
+        self.ip_box.grid(row=3, column=0, sticky="ew", pady=(4, 0))
         self.ip_box.bind("<Return>", lambda e: self.on_connect())
-        ttk.Label(f, text="Port", style="Card.TLabel").grid(row=0, column=2)
         self.port = tk.StringVar(value="5555")
-        pe = ttk.Entry(f, textvariable=self.port, width=7)
-        pe.grid(row=0, column=3, padx=8)
+        pe = ttk.Entry(self.manual_card, textvariable=self.port, width=7)
+        pe.grid(row=3, column=1, sticky="ew", padx=(10, 0), pady=(4, 0))
         pe.bind("<Return>", lambda e: self.on_connect())
-        self.btn_connect = ttk.Button(f, text="Connect", style="Accent.TButton", command=self.on_connect)
-        self.btn_connect.grid(row=0, column=4, padx=8)
-        self.btn_scan = ttk.Button(f, text="Find TVs on my network", command=self.on_scan)
-        self.btn_scan.grid(row=1, column=0, columnspan=5, sticky="w", pady=(10, 0))
-        self.conn_lbl = ttk.Label(c2, text="Not connected yet.", style="Card.TLabel", font=self.fonts["bold"])
-        self.conn_lbl.grid(row=3, column=0, sticky="w", pady=(10, 0))
-        self.tv_lbl = ttk.Label(c2, text="", style="CardMuted.TLabel", wraplength=800, justify="left")
-        self.tv_lbl.grid(row=4, column=0, sticky="w")
+        self.btn_connect = ttk.Button(self.manual_card, text="Connect", style="Accent.TButton", command=self.on_connect)
+        self.btn_connect.grid(row=3, column=2, sticky="ew", padx=(10, 0), pady=(4, 0))
+        self.conn_lbl = ttk.Label(self.manual_card, text="Not connected yet.", style="Card.TLabel", font=self.fonts["bold"])
+        self.conn_lbl.grid(row=4, column=0, columnspan=3, sticky="w", pady=(14, 0))
+        self.tv_lbl = ttk.Label(self.manual_card, text="", style="CardMuted.TLabel", wraplength=520, justify="left")
+        self.tv_lbl.grid(row=5, column=0, columnspan=3, sticky="w")
 
-        c3 = self._card(wrap, 5, "3   What would you like to do?", "These unlock after you connect. Nothing changes until you confirm.")
-        g = ttk.Frame(c3, style="Flat.TFrame")
-        g.grid(row=2, column=0, sticky="ew")
-        for i in range(3):
-            g.columnconfigure(i, weight=1, uniform="cards")
-        self.card_quick = ttk.Button(g, text="Quick clean", style="Card.TButton", command=self.go_quick)
-        self.card_launch = ttk.Button(g, text="Taxis Home", style="Card.TButton", command=lambda: self.open_work("launcher"))
-        self.card_undo = ttk.Button(g, text="Undo changes", style="Card.TButton", command=lambda: self.open_work("undo"))
-        for i, b in enumerate((self.card_quick, self.card_launch, self.card_undo)):
-            b.grid(row=0, column=i, sticky="nsew", padx=6)
-        c4 = self._card(wrap, 6, "TV not starting after a change?",
-                        "If the TV is stuck on its loading screen, type its IP above and press Rescue. Taxis keeps trying to reach it, "
-                        "turns back on everything it ever turned off, and restarts the TV.")
-        self.btn_rescue = ttk.Button(c4, text="Rescue my TV", command=self.on_rescue)
-        self.btn_rescue.grid(row=2, column=0, sticky="w")
-        ttk.Label(wrap, text="Works on Android TV, Google TV and Fire TV. Samsung (Tizen), LG (webOS), Roku and Apple TV are not supported.",
-                  style="Muted.TLabel", wraplength=820, justify="left").grid(row=7, column=0, sticky="w", pady=(8, 0))
-        tip = ttk.Frame(wrap)
-        tip.grid(row=8, column=0, sticky="w", pady=(14, 0))
-        ttk.Label(tip, text="Taxis is free. If it helped, you can support it.", style="Muted.TLabel").grid(row=0, column=0)
-        ttk.Button(tip, text="Buy me a coffee", style="Link.TButton", command=self.on_coffee).grid(row=0, column=1, padx=(6, 0))
+        footer = ttk.Frame(self.connect_wrap)
+        footer.grid(row=5, column=0, sticky="ew", pady=(14, 0))
+        footer.columnconfigure(0, weight=1)
+        ttk.Label(footer, text="✓  Taxis never changes your TV until you review and confirm.",
+                  style="Muted.TLabel").grid(row=0, column=0, sticky="w")
+        rescue = ttk.Frame(footer, style="Card.TFrame", padding=(16, 10))
+        rescue.grid(row=0, column=1, sticky="e")
+        ttk.Label(rescue, text="TV won't start?", style="Card.TLabel", font=self.fonts["bold"]).grid(
+            row=0, column=0, padx=(0, 14))
+        self.btn_rescue = ttk.Button(rescue, text="Rescue TV", style="Danger.TButton", command=self.on_rescue)
+        self.btn_rescue.grid(row=0, column=1)
+        ttk.Label(self.connect_wrap,
+                  text="Supports Android TV, Google TV and Fire TV. Samsung, LG, Roku and Apple TV are not supported.",
+                  style="Muted.TLabel", wraplength=900, justify="left").grid(row=6, column=0, sticky="w", pady=(12, 0))
+        self._layout_connect(False)
+        self._update_saved_tv()
+
+    # Places connection cards side by side or in one narrow-window stack.
+    def _layout_connect(self, compact):
+        if not hasattr(self, "connect_choices"):
+            return
+        self.scan_card.grid_forget()
+        self.manual_card.grid_forget()
+        if compact:
+            self.connect_choices.columnconfigure(0, weight=1)
+            self.connect_choices.columnconfigure(1, weight=0)
+            self.scan_card.grid(row=0, column=0, sticky="ew", pady=(0, 7))
+            self.manual_card.grid(row=1, column=0, sticky="ew", pady=(7, 0))
+        else:
+            self.connect_choices.columnconfigure(0, weight=1, uniform="connect")
+            self.connect_choices.columnconfigure(1, weight=1, uniform="connect")
+            self.scan_card.grid(row=0, column=0, sticky="nsew", padx=(0, 7))
+            self.manual_card.grid(row=0, column=1, sticky="nsew", padx=(7, 0))
+
+    # Shows or hides the one-click card for the most recently connected TV.
+    def _update_saved_tv(self):
+        last_ip = self.prefs.get("last_ip", "")
+        if not last_ip:
+            self.saved_card.grid_remove()
+            return
+        self.saved_name.configure(text=self.prefs.get("last_tv_name") or "Saved TV")
+        self.saved_detail.configure(text=f"{last_ip}  ·  Last connected")
+        self.saved_card.grid()
+
+    # Connects using the last saved TV address without changing other settings.
+    def on_connect_saved(self):
+        last_ip = self.prefs.get("last_ip", "")
+        if not last_ip:
+            return
+        self.ip.set(last_ip)
+        self.on_connect()
 
     def on_rescue(self):
         ip = self.ip.get().strip()
@@ -1532,19 +1657,22 @@ class App:
         self.run_bg("Rescuing the TV...", lambda emit: self.eng.emergency_restore(ip, port, emit))
 
     # ------------------------------------------------------------ work page (connection strip + sections)
-    # Builds responsive top navigation and the four main work sections.
+    # Builds the control-center shell, device header and five work sections.
     def _build_work(self, page):
         page.columnconfigure(1, weight=1)
         page.rowconfigure(0, weight=1)
-        side = ttk.Frame(page, style="Side.TFrame", padding=(0, 18, 0, 16), width=216)
-        side.grid(row=0, column=0, sticky="ns")
-        side.grid_propagate(False)
-        side.columnconfigure(0, weight=1)
-        side.rowconfigure(20, weight=1)
+        self.side = ttk.Frame(page, style="Side.TFrame", padding=(0, 20, 0, 16), width=216)
+        self.side.grid(row=0, column=0, sticky="ns")
+        self.side.grid_propagate(False)
+        self.side.columnconfigure(0, weight=1)
+        self.side.rowconfigure(20, weight=1)
+        brand_options = {"image": self.header_icon, "compound": "left"} if self.header_icon else {}
+        ttk.Label(self.side, text="Taxis", style="Brand.TLabel", **brand_options).grid(
+            row=0, column=0, sticky="w", padx=16, pady=(0, 18))
         self.navbtns, self.navind = {}, {}
         for i, (key, label) in enumerate(SECTIONS):
-            row = ttk.Frame(side, style="Side.TFrame")
-            row.grid(row=i, column=0, sticky="ew", pady=1)
+            row = ttk.Frame(self.side, style="Side.TFrame")
+            row.grid(row=i + 1, column=0, sticky="ew", pady=1)
             row.columnconfigure(1, weight=1)
             ind = tk.Frame(row, width=3, bd=0, highlightthickness=0)
             ind.grid(row=0, column=0, sticky="ns")
@@ -1552,33 +1680,50 @@ class App:
             b.grid(row=0, column=1, sticky="ew")
             self.navbtns[key] = b
             self.navind[key] = ind
-        st = ttk.Frame(side, style="Side.TFrame", padding=(16, 0))
+        st = ttk.Frame(self.side, style="Side.TFrame", padding=(16, 0))
         st.grid(row=21, column=0, sticky="sew")
         st.columnconfigure(0, weight=1)
-        self.side_name = ttk.Label(st, text="", style="Side.TLabel", font=self.fonts["bold"], justify="left", wraplength=180)
-        self.side_name.grid(row=0, column=0, sticky="w")
-        self.side_info = ttk.Label(st, text="", style="SideMuted.TLabel", justify="left", wraplength=180)
-        self.side_info.grid(row=1, column=0, sticky="w", pady=(2, 8))
-        ttk.Button(st, text="Connection", command=lambda: self.page("connect")).grid(row=2, column=0, sticky="ew")
-        self.btn_disconnect = ttk.Button(st, text="Disconnect", command=self.on_disconnect)
-        self.btn_disconnect.grid(row=3, column=0, sticky="ew", pady=(6, 0))
-        ttk.Button(st, text="Buy me a coffee", style="Link.TButton", command=self.on_coffee).grid(row=4, column=0, sticky="w", pady=(14, 0))
+        ttk.Button(st, text="Settings", command=self.open_settings).grid(row=0, column=0, sticky="ew")
+        ttk.Button(st, text="Buy me a coffee", style="PanelLink.TButton", command=self.on_coffee).grid(
+            row=1, column=0, sticky="w", pady=(10, 0))
 
         self.content = ttk.Frame(page, padding=(26, 18, 26, 18))
         self.content.grid(row=0, column=1, sticky="nsew")
         self.content.columnconfigure(0, weight=1)
-        self.content.rowconfigure(1, weight=1)
+        self.content.rowconfigure(2, weight=1)
+
+        header = ttk.Frame(self.content)
+        header.grid(row=0, column=0, sticky="ew", pady=(0, 14))
+        header.columnconfigure(0, weight=1)
+        greeting = ttk.Frame(header)
+        greeting.grid(row=0, column=0, sticky="w")
+        self.work_greeting = ttk.Label(greeting, text=greeting_for_hour(datetime.now().hour), font=self.fonts["title"])
+        self.work_greeting.grid(row=0, column=0, sticky="w")
+        ttk.Label(greeting, text="Your TV is connected and ready.", style="Muted.TLabel").grid(
+            row=1, column=0, sticky="w", pady=(2, 0))
+
+        device = ttk.Frame(header, style="Device.TFrame", padding=(16, 10))
+        device.grid(row=0, column=1, sticky="e")
+        self.work_device_name = ttk.Label(device, text="TV", style="Card.TLabel", font=self.fonts["bold"])
+        self.work_device_name.grid(row=0, column=0, sticky="w")
+        self.device_detail = ttk.Label(device, text="", style="CardMuted.TLabel")
+        self.device_detail.grid(row=1, column=0, sticky="w", pady=(2, 0))
+        self.work_connection = ttk.Label(device, text="Connected", style="Card.TLabel", foreground=self.t["ok"])
+        self.work_connection.grid(row=0, column=1, rowspan=2, padx=(18, 12))
+        self.btn_disconnect = ttk.Button(device, text="Disconnect", command=self.on_disconnect)
+        self.btn_disconnect.grid(row=0, column=2, rowspan=2)
+
         self.mode = tk.StringVar(value=self.prefs.get("mode", "simple"))
-        mb = ttk.Frame(self.content)
-        mb.grid(row=0, column=0, sticky="e", pady=(0, 6))
-        ttk.Label(mb, text="View", style="Muted.TLabel").grid(row=0, column=0, padx=(0, 8))
+        self.mode_bar = ttk.Frame(self.content)
+        self.mode_bar.grid(row=1, column=0, sticky="e", pady=(0, 6))
+        ttk.Label(self.mode_bar, text="View", style="Muted.TLabel").grid(row=0, column=0, padx=(0, 8))
         for i, (label, val) in enumerate((("Simple", "simple"), ("Pro", "pro"))):
-            ttk.Radiobutton(mb, text=label, value=val, variable=self.mode, style="Seg.Toolbutton",
+            ttk.Radiobutton(self.mode_bar, text=label, value=val, variable=self.mode, style="Seg.Toolbutton",
                             command=self._mode_changed).grid(row=0, column=i + 1)
         self.secs = {}
         for key, _ in SECTIONS:
             f = ttk.Frame(self.content)
-            f.grid(row=1, column=0, sticky="nsew")
+            f.grid(row=2, column=0, sticky="nsew")
             f.columnconfigure(0, weight=1)
             self.secs[key] = f
         self._build_overview(self.secs["overview"])
@@ -1587,6 +1732,7 @@ class App:
         self._build_undo(self.secs["undo"])
         self._build_results(self.secs["results"])
         self.current = "overview"
+        self.mode_bar.grid_remove()
         self._apply_mode()
 
     def on_coffee(self):
@@ -1606,10 +1752,12 @@ class App:
             b.configure(style="NavOn.TButton" if k == self.current else "Nav.TButton")
             self.navind[k].configure(bg=self.t["accent"] if k == self.current else self.t["panel"])
 
+    # Opens one control-center section and refreshes its live information.
     def go(self, key):
         self.current = key
         self.secs[key].tkraise()
         self._style_nav()
+        (self.mode_bar.grid if key in ("clean", "launcher") else self.mode_bar.grid_remove)()
         if key in ("clean", "overview"):
             self.load_apps()
         elif key == "undo":
@@ -1628,33 +1776,96 @@ class App:
         self.open_work("clean")
 
     # ---- Overview section
+    # Builds the responsive control-center dashboard selected by the owner.
     def _build_overview(self, p):
-        self._head(p, "Overview", "Your TV at a glance. Nothing changes until you confirm.")
-        hero = ttk.Frame(p)
-        hero.grid(row=2, column=0, sticky="ew", pady=(10, 6))
-        ttk.Label(hero, text="Ready to tidy your TV", font=self.fonts["h2"]).grid(row=0, column=0, sticky="w")
-        self.ov_sub = ttk.Label(hero, text="Connect a TV first.", style="Muted.TLabel", wraplength=700, justify="left")
-        self.ov_sub.grid(row=1, column=0, sticky="w", pady=(4, 14))
-        btns = ttk.Frame(hero)
-        btns.grid(row=2, column=0, sticky="w")
-        self.btn_quick = ttk.Button(btns, text="Clean my TV", style="Big.Accent.TButton", command=self.go_quick)
-        self.btn_quick.grid(row=0, column=0)
-        ttk.Button(btns, text="Choose apps myself", style="Link.TButton", command=lambda: self.go("clean")).grid(row=0, column=1, padx=(14, 0))
-        ttk.Separator(p, orient="horizontal").grid(row=3, column=0, sticky="ew", pady=(20, 0))
-        self._ov_row(p, 4, "Taxis Home", "A calm home screen with your apps, clock and weather.", "Change", "launcher")
-        self._ov_row(p, 5, "Undo", "Turn switched-off apps and home changes back on.", "Open", "undo")
-        self._ov_row(p, 6, "Results", "See what Taxis did, step by step.", "Open", "results")
-        p.rowconfigure(7, weight=1)
+        p.rowconfigure(0, weight=1)
+        self.ov_scroll = ScrollList(p)
+        self.ov_scroll.grid(row=0, column=0, sticky="nsew")
+        self.ov_scroll.inner.columnconfigure(0, weight=1)
+        self.ov_wrap = ttk.Frame(self.ov_scroll.inner)
+        self.ov_wrap.grid(row=0, column=0, sticky="nsew")
 
-    def _ov_row(self, parent, row, title, sub, action, target):
-        f = ttk.Frame(parent)
-        f.grid(row=row, column=0, sticky="ew")
-        f.columnconfigure(0, weight=1)
-        ttk.Label(f, text=title, font=self.fonts["bold"]).grid(row=0, column=0, sticky="w", pady=(14, 0))
-        ttk.Label(f, text=sub, style="Muted.TLabel").grid(row=1, column=0, sticky="w", pady=(0, 14))
-        ttk.Button(f, text=action, style="Link.TButton", command=lambda: self.go(target)).grid(row=0, column=1, rowspan=2, sticky="e")
-        ttk.Separator(f, orient="horizontal").grid(row=2, column=0, columnspan=2, sticky="ew")
+        self.ov_quick = ttk.Frame(self.ov_wrap, style="PrimaryCard.TFrame", padding=22)
+        self.ov_quick.columnconfigure(0, weight=1)
+        ttk.Label(self.ov_quick, text="Quick clean", style="CardH2.TLabel").grid(row=0, column=0, sticky="w")
+        self.ov_sub = ttk.Label(self.ov_quick, text="Connect a TV first.", style="CardMuted.TLabel",
+                                wraplength=610, justify="left")
+        self.ov_sub.grid(row=1, column=0, sticky="w", pady=(6, 16))
+        self.btn_quick = ttk.Button(self.ov_quick, text="Review apps", style="Big.Accent.TButton", command=self.go_quick)
+        self.btn_quick.grid(row=2, column=0, sticky="w")
+        ttk.Label(self.ov_quick, text="Nothing is deleted  ·  Fully reversible", style="CardMuted.TLabel").grid(
+            row=3, column=0, sticky="w", pady=(12, 0))
 
+        self.ov_secondary = ttk.Frame(self.ov_wrap)
+        self.ov_secondary.columnconfigure((0, 1), weight=1, uniform="overview")
+        home_card = ttk.Frame(self.ov_secondary, style="Card.TFrame", padding=18)
+        home_card.grid(row=0, column=0, sticky="nsew", padx=(0, 6))
+        ttk.Label(home_card, text="Taxis Home", style="CardH2.TLabel").grid(row=0, column=0, sticky="w")
+        self.ov_home_status = ttk.Label(home_card, text="Open setup", style="CardMuted.TLabel")
+        self.ov_home_status.grid(row=1, column=0, sticky="w", pady=(6, 12))
+        self.ov_home_button = ttk.Button(home_card, text="Open", command=lambda: self.go("launcher"))
+        self.ov_home_button.grid(row=2, column=0, sticky="w")
+        undo_card = ttk.Frame(self.ov_secondary, style="Card.TFrame", padding=18)
+        undo_card.grid(row=0, column=1, sticky="nsew", padx=(6, 0))
+        ttk.Label(undo_card, text="Undo changes", style="CardH2.TLabel").grid(row=0, column=0, sticky="w")
+        self.ov_undo_status = ttk.Label(undo_card, text="No recovery points yet", style="CardMuted.TLabel")
+        self.ov_undo_status.grid(row=1, column=0, sticky="w", pady=(6, 12))
+        ttk.Button(undo_card, text="Open", command=lambda: self.go("undo")).grid(row=2, column=0, sticky="w")
+
+        self.ov_health = ttk.Frame(self.ov_wrap, style="Card.TFrame", padding=18)
+        self.ov_health.columnconfigure(0, weight=1)
+        ttk.Label(self.ov_health, text="TV health", style="CardH2.TLabel").grid(row=0, column=0, columnspan=2, sticky="w")
+        ttk.Label(self.ov_health, text="Connection", style="Card.TLabel").grid(row=1, column=0, sticky="w", pady=(14, 8))
+        self.ov_health_conn = ttk.Label(self.ov_health, text="Good", style="Card.TLabel", foreground=self.t["ok"])
+        self.ov_health_conn.grid(row=1, column=1, sticky="e", pady=(14, 8))
+        ttk.Label(self.ov_health, text="Home screen", style="Card.TLabel").grid(row=2, column=0, sticky="w", pady=8)
+        self.ov_health_home = ttk.Label(self.ov_health, text="Checking", style="CardMuted.TLabel")
+        self.ov_health_home.grid(row=2, column=1, sticky="e", pady=8)
+        ttk.Label(self.ov_health, text="Restart safety", style="Card.TLabel").grid(row=3, column=0, sticky="w", pady=8)
+        self.ov_health_restart = ttk.Label(self.ov_health, text="Not checked", style="CardMuted.TLabel")
+        self.ov_health_restart.grid(row=3, column=1, sticky="e", pady=8)
+        ttk.Button(self.ov_health, text="Check restart safety", command=self.on_restart_check).grid(
+            row=4, column=0, columnspan=2, sticky="ew", pady=(12, 0))
+
+        self.ov_rescue = ttk.Frame(self.ov_wrap, style="Card.TFrame", padding=18)
+        self.ov_rescue.columnconfigure(0, weight=1)
+        ttk.Label(self.ov_rescue, text="Need help?", style="CardH2.TLabel").grid(row=0, column=0, sticky="w")
+        ttk.Label(self.ov_rescue, text="Restore a working setup if the TV is stuck or will not start normally.",
+                  style="CardMuted.TLabel", wraplength=360, justify="left").grid(row=1, column=0, sticky="w", pady=(6, 14))
+        self.dashboard_rescue = ttk.Button(self.ov_rescue, text="Rescue TV", style="Danger.TButton", command=self.on_rescue)
+        self.dashboard_rescue.grid(row=2, column=0, sticky="ew")
+
+        self.ov_latest = ttk.Frame(self.ov_wrap, style="Card.TFrame", padding=(18, 14))
+        self.ov_latest.columnconfigure(1, weight=1)
+        ttk.Label(self.ov_latest, text="Latest activity", style="Card.TLabel", font=self.fonts["bold"]).grid(
+            row=0, column=0, sticky="w")
+        self.ov_latest_text = ttk.Label(self.ov_latest, text="Nothing run yet.", style="CardMuted.TLabel")
+        self.ov_latest_text.grid(row=0, column=1, sticky="w", padx=18)
+        ttk.Button(self.ov_latest, text="View activity", style="Link.TButton", command=lambda: self.go("results")).grid(
+            row=0, column=2, sticky="e")
+        self._layout_overview(False)
+
+    # Places dashboard cards in two columns or one narrow-window stack.
+    def _layout_overview(self, compact):
+        if not hasattr(self, "ov_wrap"):
+            return
+        for widget in (self.ov_quick, self.ov_secondary, self.ov_health, self.ov_rescue, self.ov_latest):
+            widget.grid_forget()
+        if compact:
+            self.ov_wrap.columnconfigure(0, weight=1)
+            self.ov_wrap.columnconfigure(1, weight=0)
+            for row, widget in enumerate((self.ov_quick, self.ov_secondary, self.ov_health, self.ov_rescue, self.ov_latest)):
+                widget.grid(row=row, column=0, sticky="ew", pady=6)
+        else:
+            self.ov_wrap.columnconfigure(0, weight=2, uniform="dashboard")
+            self.ov_wrap.columnconfigure(1, weight=1, uniform="dashboard")
+            self.ov_quick.grid(row=0, column=0, sticky="nsew", padx=(0, 7), pady=(0, 7))
+            self.ov_health.grid(row=0, column=1, sticky="nsew", padx=(7, 0), pady=(0, 7))
+            self.ov_secondary.grid(row=1, column=0, sticky="nsew", padx=(0, 7), pady=7)
+            self.ov_rescue.grid(row=1, column=1, sticky="nsew", padx=(7, 0), pady=7)
+            self.ov_latest.grid(row=2, column=0, columnspan=2, sticky="ew", pady=(7, 0))
+
+    # Refreshes dashboard counts and status text from existing application state.
     def _update_overview(self):
         if not hasattr(self, "ov_sub"):
             return
@@ -1670,6 +1881,14 @@ class App:
         else:
             text = "Preinstalled extras can be switched off safely. Nothing is deleted, and you can undo it."
         self.ov_sub.configure(text=text)
+        count = len(self.plan)
+        self.btn_quick.configure(text=f"Review {count} app{'s' if count != 1 else ''}" if count else "Review apps")
+        sessions = self.eng.sessions() if self.eng.dir else []
+        recoverable = sum(1 for session in sessions if session_is_recoverable(session))
+        self.ov_undo_status.configure(text=(f"{recoverable} recovery point{'s' if recoverable != 1 else ''} available"
+                                            if recoverable else "No recovery points yet"))
+        self.ov_health_conn.configure(text="Good" if self.eng.serial else "Not connected",
+                                      foreground=self.t["ok"] if self.eng.serial else self.t["muted"])
 
     # ---- Simple / Pro view
     def _mode_changed(self):
@@ -1944,7 +2163,7 @@ class App:
         ttk.Label(hr, text="Taxis watches only for Google TV's home screen, then returns here. "
                            "Google TV stays enabled for safe startup and may flash briefly. You can turn this off at any time.",
                   style="CardMuted.TLabel", wraplength=760, justify="left").grid(row=1, column=0, columnspan=2, sticky="w", pady=(4, 10))
-        self.btn_redirect_on = ttk.Button(hr, text="Home opens Taxis", style="Accent.TButton", command=self.on_redirect_on)
+        self.btn_redirect_on = ttk.Button(hr, text="Use taxis to make home default", style="Accent.TButton", command=self.on_redirect_on)
         self.btn_redirect_on.grid(row=2, column=0, sticky="w")
         self.btn_redirect_off = ttk.Button(hr, text="Use Google TV Home", command=self.on_redirect_off)
         self.btn_redirect_off.grid(row=2, column=1, sticky="w", padx=8)
@@ -2121,7 +2340,7 @@ class App:
         self.log = tk.Text(box, wrap="word", bd=0, highlightthickness=0, padx=16, pady=12, spacing1=3, spacing3=3,
                            font="TkTextFont", state="disabled")
         self.log.grid(row=0, column=0, sticky="nsew")
-        sb = ttk.Scrollbar(box, command=self.log.yview)
+        sb = AutoScrollbar(box, command=self.log.yview)
         sb.grid(row=0, column=1, sticky="ns")
         self.log.configure(yscrollcommand=sb.set)
 
@@ -2135,21 +2354,27 @@ class App:
     def _enable(self, on):
         st = "normal" if on else "disabled"
         for w in (self.btn_switch, self.btn_install, self.btn_revert, self.btn_all, self.btn_diag, self.btn_fix, self.btn_hcheck, self.btn_redirect_on, self.btn_redirect_off, self.btn_city, self.btn_bg, self.btn_bgclear, self.btn_restart_check, self.btn_ss, self.btn_ss_prev, self.btn_ss_off, self.btn_remove,
-                  self.card_quick, self.card_undo, self.btn_quick):
+                  self.btn_quick, self.dashboard_rescue, self.ov_home_button):
             w.configure(state=st)
-        self.card_launch.configure(state=st)
         self.btn_disconnect.configure(state=st)
-        for b in self.navbtns.values():
-            b.configure(state="normal" if self.eng.serial else "disabled")
+        for key, button in self.navbtns.items():
+            available = bool(self.eng.serial) and not (key == "launcher" and self.eng.is_fire)
+            button.configure(state="normal" if available else "disabled")
+        if on and self.eng.is_fire:
+            self.btn_install.configure(state="disabled")
+            self.ov_home_button.configure(state="disabled")
 
     def _set_conn(self, text, kind):
         self._conn_kind = kind
         self.conn_lbl.configure(text=text)
         self._recolor_status()
 
+    # Updates both the detailed activity status and dashboard activity strip.
     def _set_summary(self, text, kind=None):
         self._sum_kind = kind
         self.summary.configure(text=text)
+        if hasattr(self, "ov_latest_text"):
+            self.ov_latest_text.configure(text=text)
         self._recolor_status()
 
     def add_row(self, step, target, ok, detail):
@@ -2167,13 +2392,15 @@ class App:
         lg.configure(state="disabled")
         lg.see("end")
 
+    # Reads the current Home candidates and redirect state without changing the TV.
     def refresh_home(self):
         if not self.eng.serial:
             return
 
         def work():
             try:
-                self.q.put(("home", self.eng.current_home(), self.eng.list_homes()))
+                self.q.put(("home", self.eng.current_home(), self.eng.list_homes(),
+                            self.eng._home_redirect_active()))
             except Exception as e:
                 self.q.put(("error", str(e)))
         threading.Thread(target=work, daemon=True).start()
@@ -2208,10 +2435,12 @@ class App:
         self.sess_info.configure(text="Undoing this session will: " + ("; ".join(parts) if parts else "do nothing (nothing was changed)") + ".")
 
     # ------------------------------------------------------------ background plumbing
+    # Runs one TV operation off the UI thread and routes its progress to Activity.
     def run_bg(self, title, fn):
         if self.busy:
             return
         self.busy = True
+        self.current_operation = title
         self._enable(False)
         self.prog.start(12)
         self.counts = [0, 0]
@@ -2221,6 +2450,7 @@ class App:
         self._set_summary(title)
         self.current = "results"
         self.secs["results"].tkraise()
+        self.mode_bar.grid_remove()
         self._style_nav()
         emit = lambda step, target, ok, detail: self.q.put(("row", step, target, ok, detail))
 
@@ -2254,6 +2484,10 @@ class App:
             self._set_summary(f"Finished with problems: {ok} worked, {bad} failed. See the red lines.", "bad")
         else:
             self._set_summary(f"All done: {ok} step(s) worked, none failed.", "ok")
+        if self.current_operation == "Checking that the TV can restart safely...":
+            self.ov_health_restart.configure(text="Ready" if not bad else "Needs attention",
+                                             foreground=self.t["ok"] if not bad else self.t["bad"])
+        self.current_operation = None
         self.refresh_sessions()
         self.refresh_home()
         self.load_apps()
@@ -2268,10 +2502,25 @@ class App:
     def _m_apps(self, items, tier):
         self._set_plan(items)
 
-    # Shows the safe system Home while Taxis handles the remote through its redirect.
-    def _m_home(self, cur, homes):
+    # Shows the actual launcher installation, system Home and redirect state.
+    def _m_home(self, cur, homes, redirect_active):
         self.home_lbl.configure(text=f"Safe system Home:  {cur or 'unknown'}")
         self.home_box.configure(values=homes)
+        launcher_installed = any(home.split("/", 1)[0] == "com.taxis.launcher" for home in homes)
+        if not launcher_installed:
+            dashboard_home = "TV Home"
+            home_status = "Not installed"
+        elif cur and "com.taxis.launcher" in cur:
+            dashboard_home = "Taxis"
+            home_status = "Installed  ·  System Home"
+        elif redirect_active:
+            dashboard_home = "Taxis redirect"
+            home_status = "Installed  ·  Home redirect on"
+        else:
+            dashboard_home = "TV Home"
+            home_status = "Installed  ·  Redirect off"
+        self.ov_health_home.configure(text=dashboard_home)
+        self.ov_home_status.configure(text=home_status)
         if self.home_choice.get() not in homes:
             self.home_choice.set("")
 
@@ -2288,8 +2537,10 @@ class App:
     def _m_disconnected(self, serial, confirmed):
         self.eng = Engine()
         self._enable(False)
-        self.side_name.configure(text="")
-        self.side_info.configure(text="")
+        self.work_device_name.configure(text="TV")
+        self.device_detail.configure(text="")
+        self.work_connection.configure(text="Not connected", foreground=self.t["muted"])
+        self.ov_health_conn.configure(text="Not connected", foreground=self.t["muted"])
         self.tv_lbl.configure(text="")
         message = (f"Disconnected from {serial}." if confirmed else
                    f"Connection closed locally, but ADB could not confirm disconnecting from {serial}.")
@@ -2299,11 +2550,14 @@ class App:
     # Populates connected-TV details and hides unsupported system-Home controls on TCL G13.
     def _m_connected(self, info):
         self.btn_connect.configure(state="normal")
+        self.btn_saved_connect.configure(state="normal")
         self._set_conn(f"Connected to {self.eng.serial}", "ok")
         txt = f"{info['manufacturer']} {info['model']}   |   device {info['device']}   |   Android {info['android']}"
         self.tv_lbl.configure(text=txt + ("\nFire TV: replacing the home screen is not supported." if self.eng.is_fire else ""))
-        self.side_name.configure(text=f"{info['manufacturer']} {info['model']}".strip())
-        self.side_info.configure(text=f"•  Android {info['android']}  •  Connected\n{self.eng.serial}")
+        self.work_device_name.configure(text=f"{info['manufacturer']} {info['model']}".strip())
+        self.device_detail.configure(text=f"Android {info['android']}  ·  {self.eng.serial}")
+        self.work_connection.configure(text="●  Connected", foreground=self.t["ok"])
+        self.ov_health_conn.configure(text="Good", foreground=self.t["ok"])
         self.pset.set(self.eng.set or "")
         self._enable(True)
         if info.get("device") == "G13":
@@ -2311,17 +2565,20 @@ class App:
         else:
             self.btn_fix.grid()
         if self.eng.is_fire:
-            self.card_launch.configure(state="disabled")
             self.btn_install.configure(state="disabled")
         self._src_changed()
         recent = [info["ip"]] + [x for x in self.prefs.get("recent_ips", []) if x != info["ip"]]
-        self.prefs.update(last_ip=info["ip"], recent_ips=recent[:6])
+        self.prefs.update(last_ip=info["ip"], recent_ips=recent[:6],
+                          last_tv_name=f"{info['manufacturer']} {info['model']}".strip())
         self.ip_box.configure(values=self.prefs["recent_ips"])
         save_prefs(self.prefs)
+        self._update_saved_tv()
         self.open_work("overview")
 
+    # Restores connection controls and shows one background connection error.
     def _m_error(self, msg):
         self.btn_connect.configure(state="normal")
+        self.btn_saved_connect.configure(state="normal")
         self.btn_scan.configure(state="normal")
         self.prog.stop()
         if not self.eng.serial:
@@ -2343,6 +2600,7 @@ class App:
                 self.q.put(("error", f"Scan failed: {e}"))
         threading.Thread(target=work, daemon=True).start()
 
+    # Validates the manual or saved address and connects without blocking the UI.
     def on_connect(self):
         ip = self.ip.get().strip()
         if not ip:
@@ -2353,6 +2611,7 @@ class App:
         if not port.isdigit():
             return messagebox.showwarning("Port", "The port must be a number, usually 5555.")
         self.btn_connect.configure(state="disabled")
+        self.btn_saved_connect.configure(state="disabled")
         self._set_conn(f"Connecting to {ip}... (watch the TV for an 'Allow USB debugging?' box)", None)
 
         def work():

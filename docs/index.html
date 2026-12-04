@@ -1,0 +1,1407 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Taxis: Tidy your TV. Undo any time.</title>
+  <meta name="description" content="Taxis is a free Windows tool that switches off unwanted preinstalled apps on Android TV, Google TV and Fire TV. Apps are disabled, not deleted, and every session can be undone.">
+  <meta property="og:title" content="Taxis: Tidy your TV. Undo any time.">
+  <meta property="og:description" content="Free, open-source Windows tool to switch off unwanted TV apps, with per-TV backups, Undo and Rescue TV.">
+  <meta property="og:type" content="website">
+  <meta name="twitter:card" content="summary_large_image">
+  <script type="application/ld+json">
+  {"@context":"https://schema.org","@type":"SoftwareApplication","name":"Taxis","applicationCategory":"UtilitiesApplication","operatingSystem":"Windows","description":"A safe, reversible Windows tool for simplifying Android TV, Google TV and Amazon Fire TV by switching off unwanted preinstalled apps.","license":"https://opensource.org/licenses/MIT","isAccessibleForFree":true,"downloadUrl":"https://github.com/Sora-022/Taxis/releases/latest","offers":{"@type":"Offer","price":"0","priceCurrency":"USD"}}
+  </script>
+  <meta property="og:image" content="https://sora-022.github.io/Taxis/images/after-taxis-launcher-home.png">
+  <meta name="theme-color" content="#f6f7f9">
+  <script>
+    // this script sets the theme before the page paints: the saved choice, otherwise light
+    (function chooseThemeEarly() {
+      var theme = null;
+      try { theme = localStorage.getItem("taxis-theme"); } catch (error) { theme = null; }
+      if (theme !== "light" && theme !== "dark") { theme = "light"; }
+      document.documentElement.setAttribute("data-theme", theme);
+    })();
+  </script>
+  <link rel="icon" href="images/taxis-logo-small.png" type="image/png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <style>
+    /* Hallmark · polish · brand: user's final Taxis light and dark themes · hero: existing animated TV · nav: existing section links · footer: existing repository links · imagery: genuine screenshots · posture: restrained · preserves content and layout */
+    /* Hallmark · pre-emit critique: P4 H4 E4 S5 R4 V4 · weakest: motion could distract; added visible playback controls, static fallbacks and offscreen suspension */
+    /* Hallmark · dismissed 49 · recovery buttons contain a heading and explanation; wrapping is intentional and was checked at 320 and 375 pixels */
+    /* Hallmark · dismissed 58 · the owner's final repository guide has ten content sections; retain setup, limitations and recovery explanations rather than remove requested information */
+    /* Hallmark · dismissed 3 · the existing note is a Windows SmartScreen caution whose accent stripe helps visitors identify the download notice */
+    :root {
+      color-scheme: light;
+      --bg: #f6f7f9;
+      --surface: #ffffff;
+      --ink: #0f1b2d;
+      --muted: #4c5b70;
+      --line: #d9dfe7;
+      --line-strong: #7a8aa0;
+      --accent: #9a5b00;
+      --btn: #f5b83d;
+      --btn-ink: #1a1204;
+      --tile-rgb: 60, 80, 110;
+      --keep-rgb: 245, 184, 61;
+      --app-rgb: 120, 140, 170;
+      --frame-rgb: 52, 70, 102;
+      --screen-rgb: 7, 13, 24;
+      --danger: #c62f2f;
+      --mask-solid: #000;
+      --mask-strong: rgba(0, 0, 0, .94);
+      --mask-soft: rgba(0, 0, 0, .65);
+      --mask-mobile: rgba(0, 0, 0, .88);
+      --icon-ink: #fefefe;
+      --shadow-light: rgba(0, 0, 0, .3);
+      --shadow-medium: rgba(0, 0, 0, .35);
+      --shadow-strong: rgba(0, 0, 0, .4);
+      --label-overlay: rgba(0, 0, 0, .6);
+      --frame-edge: rgba(255, 255, 255, .16);
+      --screen-edge: rgba(255, 255, 255, .1);
+      --screen-label: rgba(255, 255, 255, .75);
+      --app-video: #e53935;
+      --app-music: #1e88e5;
+      --app-game: #ef6c00;
+      --app-browser: #43a047;
+      --app-cloud: #8e24aa;
+      --app-chat: #00899b;
+      --app-settings: #ec407a;
+      --app-store: #5e6ad2;
+      --app-tv: #00897b;
+      --app-photo: #e64a19;
+      --radius: 10px;
+      --serif: "Fraunces", Georgia, serif;
+      --sans: "Inter", "Segoe UI", system-ui, sans-serif;
+      --mono: "JetBrains Mono", ui-monospace, "Cascadia Code", Consolas, monospace;
+    }
+    :root[data-theme="dark"] {
+      color-scheme: dark;
+      --bg: #0b1320;
+      --surface: #121c2b;
+      --ink: #eef2f7;
+      --muted: #a2b0c2;
+      --line: #24324a;
+      --line-strong: #566a89;
+      --accent: #f5b83d;
+      --tile-rgb: 160, 176, 198;
+      --app-rgb: 120, 140, 170;
+      --frame-rgb: 34, 48, 68;
+      --screen-rgb: 6, 11, 19;
+      --danger: #ff6b6b;
+    }
+    * { box-sizing: border-box; }
+    html { scroll-behavior: smooth; scroll-padding-top: 5.5rem; overflow-x: clip; }
+    body { margin: 0; overflow-x: clip; background: var(--bg); color: var(--ink); font-family: var(--sans); font-size: 1.0625rem; line-height: 1.65; }
+    a { color: var(--accent); }
+    :focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; border-radius: 4px; }
+    .wrap { max-width: 1060px; margin: 0 auto; padding: 0 1.25rem; }
+    h1, h2, h3 { font-family: var(--serif); line-height: 1.1; margin: 0; letter-spacing: -0.015em; text-wrap: balance; overflow-wrap: break-word; min-width: 0; }
+    h1 { font-size: clamp(2.6rem, 6vw, 4.4rem); font-weight: 700; }
+    h2 { font-size: clamp(1.65rem, 3.5vw, 2.3rem); font-weight: 700; }
+    h3 { font-size: 1.2rem; font-weight: 700; margin-bottom: .4rem; }
+    p { margin: 0 0 1rem; max-width: 60ch; }
+    section { padding: 4.5rem 0; border-top: 1px solid var(--line); }
+    .lede { color: var(--muted); font-size: 1.2rem; }
+    .fine { color: var(--muted); font-size: .95rem; }
+
+    /* Hero: tiles scatter, then arrange themselves inside a TV (clutter fades away), then Undo */
+    .hero { position: relative; min-height: min(92svh, 820px); display: flex; flex-direction: column; overflow: hidden; }
+    #order-canvas { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 0; }
+    .hero::after { content: ""; position: absolute; inset: 0; z-index: 1; pointer-events: none;
+      background-color: var(--bg); -webkit-mask-image: linear-gradient(90deg, var(--mask-solid) 0%, var(--mask-strong) 34%, var(--mask-soft) 46%, transparent 55%); mask-image: linear-gradient(90deg, var(--mask-solid) 0%, var(--mask-strong) 34%, var(--mask-soft) 46%, transparent 55%); }
+    @media (max-width: 900px) {
+      .hero::after { -webkit-mask-image: linear-gradient(180deg, var(--mask-mobile) 0%, var(--mask-mobile) 55%, transparent 100%); mask-image: linear-gradient(180deg, var(--mask-mobile) 0%, var(--mask-mobile) 55%, transparent 100%); }
+      .hero-body { padding-bottom: calc(56vw + 8rem) !important; }
+    }
+    .hero > * { position: relative; z-index: 2; }
+    .site-header { position: fixed; top: 0; left: 0; right: 0; z-index: 50; padding: .75rem 0; background: color-mix(in srgb, var(--bg) 92%, transparent); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); border-bottom: 1px solid var(--line); }
+    .site-header.open { background: var(--bg); }
+    .site-header .wrap { display: flex; align-items: center; justify-content: space-between; gap: 1rem; }
+    .brand { display: flex; align-items: center; gap: .6rem; font-family: var(--serif); font-weight: 700; font-size: 1.3rem; color: var(--ink); text-decoration: none; }
+    .brand img { width: 32px; height: 32px; }
+    .site-header nav { display: flex; align-items: center; gap: 1.6rem; }
+    .site-header nav a { color: var(--muted); text-decoration: none; font-weight: 500; font-size: .95rem; }
+    .site-header nav a:hover { color: var(--ink); }
+    .site-header nav a.nav-mobile-only { display: none; }
+    .site-header nav a.nav-cta { color: var(--btn-ink); padding: .45rem 1rem; font-size: .9rem; }
+    .site-header nav a.nav-cta:hover { color: var(--btn-ink); }
+    .header-actions { display: flex; align-items: center; gap: .5rem; margin-left: 1rem; }
+    .site-header nav { margin-left: auto; }
+    .theme-fade, .theme-fade *, .theme-fade *::before, .theme-fade *::after { transition: background-color .5s ease, color .5s ease, border-color .5s ease, fill .5s ease, stroke .5s ease, box-shadow .5s ease !important; }
+    /* Switch motion inspired by Bodyhc, https://uiverse.io/Bodyhc/red-lionfish-43. MIT notice: licenses/bodyhc-toggle.txt. */
+    .theme-switch { display: none; align-items: center; gap: 12px; flex-shrink: 0; min-width: 96px; height: 44px; padding: 0 4px; border: 0; border-radius: 6px; background: transparent; color: var(--ink); font: 500 .9rem var(--sans); cursor: pointer; }
+    .js-theme .theme-switch { display: flex; }
+    .theme-switch:hover { color: var(--accent); }
+    .theme-switch:active { opacity: .85; }
+    .theme-switch:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
+    .theme-track { position: relative; width: 34px; height: 20px; flex-shrink: 0; border-radius: 999px; background: var(--line-strong); }
+    .theme-thumb { position: absolute; left: 3px; top: 3px; width: 14px; height: 14px; border-radius: 50%; background: var(--surface); pointer-events: none; transition: transform .2s ease; }
+    .theme-words { position: relative; width: 3.1em; height: 1.5em; overflow: hidden; text-align: left; }
+    .theme-word { position: absolute; inset: 0; line-height: 1.5; transition: transform .2s ease, opacity .2s ease; }
+    .js-theme .theme-word-dark { transform: translateY(100%); opacity: 0; }
+    :root[data-theme="dark"] .theme-track { background: var(--btn); }
+    :root[data-theme="dark"] .theme-thumb { transform: translateX(14px); background: var(--btn-ink); color: var(--ink); }
+    .js-theme[data-theme="dark"] .theme-word-light { transform: translateY(-100%); opacity: 0; }
+    .js-theme[data-theme="dark"] .theme-word-dark { transform: none; opacity: 1; }
+    .theme-fade .theme-thumb { transition: transform .25s ease, background-color .5s ease !important; }
+    .theme-fade .theme-word { transition: transform .2s ease, opacity .2s ease !important; }
+    .menu-toggle { display: none; width: 44px; height: 44px; padding: 0; border: 1px solid var(--line-strong); border-radius: var(--radius); background: transparent; color: var(--ink); cursor: pointer; flex-direction: column; align-items: center; justify-content: center; gap: 4px; }
+    .menu-toggle span { display: block; width: 20px; height: 2px; background: currentColor; border-radius: 2px; transition: transform .2s, opacity .2s; }
+    .site-header.open .menu-toggle span:nth-child(1) { transform: translateY(6px) rotate(45deg); }
+    .site-header.open .menu-toggle span:nth-child(2) { opacity: 0; }
+    .site-header.open .menu-toggle span:nth-child(3) { transform: translateY(-6px) rotate(-45deg); }
+    @media (max-width: 1099px) {
+      .site-header { position: relative; }
+      .site-header .wrap { flex-wrap: wrap; }
+      .menu-ready .site-header { position: fixed; }
+      .menu-ready .site-header .wrap { flex-wrap: nowrap; }
+      .menu-ready .menu-toggle { display: flex; }
+      .header-actions { margin-left: 0; }
+      .nav-indicator { display: none; }
+      .site-header nav a.nav-mobile-only { display: block; }
+      .site-header nav { position: static; flex-basis: 100%; order: 3; display: flex; flex-direction: column; align-items: stretch; gap: 0; padding: .5rem 0; background: var(--bg); border-bottom: 1px solid var(--line); }
+      .menu-ready .site-header nav { position: absolute; top: 100%; left: 0; right: 0; padding: .5rem 1.25rem 1.25rem; max-height: calc(100dvh - 80px); overflow-y: auto; visibility: hidden; opacity: 0; transform: translateY(-10px); pointer-events: none; transition: opacity .28s ease, transform .28s ease, visibility 0s linear .28s; }
+      .menu-ready .site-header.open nav { visibility: visible; opacity: 1; transform: none; pointer-events: auto; transition: opacity .28s ease, transform .28s ease, visibility 0s; }
+      .site-header nav a { min-height: 44px; padding: .85rem 0; font-size: 1.05rem; border-bottom: 1px solid var(--line); }
+      .menu-ready .site-header nav a { opacity: 0; transform: translateY(-6px); transition: opacity .2s ease, transform .2s ease, color .2s; }
+      .menu-ready .site-header.open nav a { opacity: 1; transform: none; transition: opacity .35s ease calc(var(--i, 0) * 40ms + 80ms), transform .35s ease calc(var(--i, 0) * 40ms + 80ms), color .2s; }
+      .site-header nav a.nav-cta { margin-top: 1rem; padding: .85rem 1rem; text-align: center; font-size: 1.05rem; border-bottom: 2px solid var(--btn); }
+    }
+    @media (max-width: 380px) {
+      .site-header .wrap { gap: .5rem; }
+      .brand { gap: .4rem; font-size: 1.1rem; }
+      .header-actions { gap: .25rem; }
+    }
+    .hero-body { flex: 1; display: flex; align-items: center; padding: 5.5rem 0 5rem; }
+    .hero-body > .wrap { width: 100%; }
+    .hero-body p { max-width: 46ch; }
+    .actions { display: flex; gap: .75rem; flex-wrap: wrap; margin: 1.75rem 0 .9rem; }
+    .btn { display: inline-block; padding: .8rem 1.4rem; border-radius: var(--radius); font-weight: 600; text-decoration: none; border: 2px solid var(--btn); }
+    .btn-primary { background: var(--btn); color: var(--btn-ink); }
+    .btn-primary:hover { filter: brightness(1.08); }
+    .btn-quiet { color: var(--accent); background: transparent; border-color: var(--accent); }
+    .btn-quiet:hover { background: color-mix(in srgb, var(--accent) 12%, transparent); }
+    .hero-status { position: absolute; left: 0; right: 0; bottom: 1.5rem; z-index: 2; }
+    .hero-status .wrap { display: flex; align-items: center; flex-wrap: wrap; gap: .5rem; }
+    .playback { min-height: 44px; padding: .45rem .85rem; border: 1px solid var(--line-strong); border-radius: var(--radius); background: var(--surface); color: var(--ink); font: 500 .85rem var(--sans); cursor: pointer; }
+    .playback:hover { border-color: var(--accent); }
+    .playback:active { opacity: .8; }
+    .playback:disabled { color: var(--muted); border-color: var(--line); cursor: default; }
+    .playback[hidden] { display: none !important; }
+
+    /* Screenshots */
+    figure { margin: 0; }
+    figure img { width: 100%; height: auto; display: block; border-radius: var(--radius); border: 1px solid var(--line); background: var(--surface); }
+    figcaption { color: var(--muted); font-size: .92rem; margin-top: .6rem; }
+    .tag { display: inline-block; font-family: var(--sans); font-size: .75rem; padding: .1rem .5rem; border: 1px solid var(--accent); color: var(--accent); border-radius: 999px; margin-right: .4rem; }
+    .pair { display: grid; gap: 1.5rem; grid-template-columns: minmax(0, 1fr); margin-top: 1.75rem; }
+    @media (min-width: 760px) { .pair { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } }
+    .stack { display: grid; gap: 2.5rem; margin-top: 2rem; }
+    #the-app .stack { max-width: 760px; margin-inline: auto; }
+    .stack figure, .pair figure { min-width: 0; }
+
+    /* Before / After slider: the After image is the base, the Before image is clipped on top of it */
+    .compare { --pos: 50%; position: relative; aspect-ratio: 16 / 9; border-radius: var(--radius); overflow: hidden; border: 1px solid var(--line); background: var(--surface); user-select: none; -webkit-user-select: none; }
+    .compare img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; border: 0; border-radius: 0; pointer-events: none; }
+    .cmp-before { clip-path: inset(0 calc(100% - var(--pos)) 0 0); }
+    .cmp-line { position: absolute; top: 0; bottom: 0; left: var(--pos); width: 2px; margin-left: -1px; background: var(--icon-ink); box-shadow: 0 0 0 1px var(--shadow-light); pointer-events: none; }
+    .cmp-handle { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); width: 16px; height: 16px; border-radius: 50%; background: var(--icon-ink); box-shadow: 0 0 0 1px var(--shadow-medium), 0 1px 6px var(--shadow-strong); transition: transform .15s; }
+    .compare:hover .cmp-handle, .compare:active .cmp-handle { transform: translate(-50%, -50%) scale(1.3); }
+    .cmp-label { position: absolute; top: .7rem; font-family: var(--sans); font-size: .75rem; padding: .15rem .6rem; border-radius: 999px; background: var(--label-overlay); color: var(--icon-ink); pointer-events: none; }
+    .cmp-label-before { left: .7rem; } .cmp-label-after { right: .7rem; }
+    .cmp-range { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: ew-resize; touch-action: pan-y; }
+    .compare:focus-within .cmp-handle { outline: 3px solid var(--btn); outline-offset: 3px; }
+
+    /* Terminal */
+    .term { margin-top: 2rem; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; max-width: 760px; }
+    .term-bar { display: flex; align-items: center; gap: .4rem; padding: .6rem .8rem; border-bottom: 1px solid var(--line); }
+    .term-bar .playback { margin-left: auto; }
+    .term-bar i { width: 10px; height: 10px; border-radius: 50%; background: var(--line); display: block; }
+    .term pre { margin: 0; padding: 1rem; min-height: 15rem; white-space: pre-wrap; word-break: break-word; font-family: var(--mono); font-size: .82rem; line-height: 1.6; }
+    .cmd::before { content: "$ "; color: var(--accent); }
+    .out { color: var(--muted); } .done { color: var(--accent); }
+
+    /* Columns, steps, table */
+    .cols { display: grid; gap: 2rem 2.5rem; grid-template-columns: 1fr; margin-top: 2.25rem; }
+    @media (min-width: 760px) { .cols { grid-template-columns: 1fr 1fr; } }
+    .cols > div { border-top: 1px solid var(--line); padding-top: 1rem; }
+    .cols p { color: var(--muted); margin: 0; }
+    .note { border-left: 4px solid var(--accent); background: var(--surface); padding: 1rem 1.25rem; border-radius: 0 var(--radius) var(--radius) 0; margin-top: 2rem; max-width: 66ch; }
+    code { font-family: var(--mono); background: var(--surface); border: 1px solid var(--line); padding: .1rem .4rem; border-radius: 5px; font-size: .88em; }
+    .table-scroll { overflow-x: auto; margin-top: 1.5rem; }
+    table { border-collapse: collapse; width: 100%; min-width: 520px; }
+    th, td { text-align: left; padding: .8rem 1rem .8rem 0; border-bottom: 1px solid var(--line); vertical-align: top; }
+    th { font-family: var(--serif); font-weight: 700; } td { color: var(--muted); }
+    /* Motion: hero entrance, scroll reveal, button and card hover */
+    @keyframes rise { from { opacity: 0; transform: translateY(18px); } to { opacity: 1; transform: none; } }
+    @keyframes settle { from { opacity: 0; } to { opacity: 1; } }
+    .hero-body .wrap > * { animation: rise .8s cubic-bezier(.2, .7, .2, 1) both; }
+    .hero-body .wrap > *:nth-child(1) { animation-delay: .05s; }
+    .hero-body .wrap > *:nth-child(2) { animation-delay: .15s; }
+    .hero-body .wrap > *:nth-child(3) { animation-delay: .25s; }
+    .hero-body .wrap > *:nth-child(4) { animation-delay: .35s; }
+    #order-canvas { animation: settle 1.2s ease both; }
+    .js .reveal { opacity: 0; transform: translateY(26px); transition: opacity .7s cubic-bezier(.2, .7, .2, 1) var(--reveal-delay, 0ms), transform .7s cubic-bezier(.2, .7, .2, 1) var(--reveal-delay, 0ms); }
+    .js .reveal.in { opacity: 1; transform: none; }
+    .btn { transition: background-color .2s, color .2s, filter .2s, transform .2s; }
+    .btn:hover { transform: translateY(-2px); }
+    .btn:active { transform: none; }
+    .site-header nav a[aria-current="true"] { color: var(--ink); }
+    @media (min-width: 1100px) { .site-header nav { position: relative; } }
+    .site-header nav a:not(.nav-cta) { transition: color .25s ease; }
+    .nav-indicator { position: absolute; left: 0; top: 0; width: 1px; height: 2px; transform-origin: left center; border-radius: 2px; background: var(--accent); opacity: 0; pointer-events: none; transition: transform .4s cubic-bezier(.2, .7, .2, 1), opacity .25s ease; }
+    .nav-indicator.is-placing { transition: opacity .25s ease; }
+    .skip { position: absolute; left: 1rem; top: 1rem; transform: translateY(-180%); z-index: 100; background: var(--btn); color: var(--btn-ink); padding: .6rem 1rem; border-radius: var(--radius); font-weight: 600; text-decoration: none; }
+    .skip:focus { transform: none; }
+
+    /* How it works: four step cards joined by a line */
+    .flow { list-style: none; padding: 0; margin: 2.5rem 0 0; display: grid; gap: 1rem; grid-template-columns: 1fr; }
+    @media (min-width: 620px) { .flow { grid-template-columns: 1fr 1fr; } }
+    @media (min-width: 1000px) { .flow { grid-template-columns: repeat(4, 1fr); } }
+    .flow li { position: relative; background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 1.25rem; transition: transform .25s ease, border-color .25s ease; }
+    .flow li:hover { transform: translateY(-3px); border-color: color-mix(in srgb, var(--accent) 55%, var(--line)); }
+    @media (min-width: 1000px) { .flow li:not(:last-child)::after { content: ""; position: absolute; top: 42px; right: -1rem; width: 1rem; height: 2px; background: var(--line); } }
+    .flow-top { display: flex; align-items: center; justify-content: space-between; margin-bottom: 1rem; }
+    .flow-icon { width: 44px; height: 44px; border-radius: 12px; display: grid; place-items: center; background: color-mix(in srgb, var(--accent) 14%, transparent); color: var(--accent); }
+    .flow-icon svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+    .flow-num { font-family: var(--mono); font-variant-numeric: tabular-nums; font-size: .85rem; color: var(--muted); }
+    .flow li p { color: var(--muted); margin: 0; font-size: 1rem; }
+
+    /* Order you can take back: pick a way back and watch a mock TV respond, then six safeguards */
+    .sprite { position: absolute; width: 0; height: 0; overflow: hidden; }
+    .recover { --step: 6.5s; display: grid; gap: 2rem; grid-template-columns: 1fr; margin-top: 2.25rem; align-items: center; }
+    @media (min-width: 900px) { .recover { grid-template-columns: 1fr 1.1fr; gap: 3rem; } }
+    .recover-tabs { display: grid; gap: .75rem; }
+    .recover-tab { position: relative; overflow: hidden; display: grid; grid-template-columns: 44px 1fr; gap: 1rem; align-items: center; text-align: left; width: 100%; font: inherit; color: var(--ink); background: var(--surface); border: 1px solid var(--line-strong); border-radius: 14px; padding: 1rem 1.1rem; cursor: pointer; transition: border-color .25s, background-color .25s, transform .25s; }
+    .recover-tab:hover { transform: translateX(3px); border-color: color-mix(in srgb, var(--accent) 55%, var(--line-strong)); }
+    .recover-tab.is-active { border-color: color-mix(in srgb, var(--accent) 60%, var(--line)); background: color-mix(in srgb, var(--accent) 7%, var(--surface)); }
+    .recover-tab strong { display: block; font-family: var(--serif); font-size: 1.1rem; }
+    .recover-tab small { display: block; color: var(--muted); font-size: .95rem; line-height: 1.45; margin-top: .15rem; }
+    .recover-tab[data-state="rescue"] .flow-icon { background: color-mix(in srgb, var(--danger) 16%, transparent); color: var(--danger); }
+    .recover-tab[data-state="rescue"].is-active { border-color: color-mix(in srgb, var(--danger) 55%, var(--line)); background: color-mix(in srgb, var(--danger) 7%, var(--surface)); }
+    .recover-progress { position: absolute; left: 0; bottom: 0; height: 2px; width: 100%; transform: scaleX(0); transform-origin: left center; background: var(--accent); }
+    .recover-tab[data-state="rescue"] .recover-progress { background: var(--danger); }
+    .recover.is-auto .recover-tab.is-active .recover-progress { animation: fillbar var(--step) linear forwards; }
+    @keyframes fillbar { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+    .recover-stage { text-align: center; }
+    .tvmock { max-width: 520px; margin: 0 auto; }
+    .tvmock-frame { background: rgb(var(--frame-rgb)); border: 1px solid var(--frame-edge); border-radius: 16px; padding: 12px; }
+    .tvmock-screen { container-type: inline-size; position: relative; aspect-ratio: 16 / 9; background: rgb(var(--screen-rgb)); border-radius: 8px; box-shadow: inset 0 0 0 1px var(--screen-edge); padding: 10% 8% 8%; display: grid; grid-template-columns: repeat(4, max-content); justify-content: center; align-content: center; column-gap: 7%; row-gap: 7%; overflow: hidden; }
+    .tvmock-stand { width: 26%; height: 12px; margin: 0 auto; background: rgb(var(--frame-rgb)); border-radius: 0 0 8px 8px; }
+    .tv-home { position: absolute; left: 8%; right: 8%; top: 5%; display: flex; justify-content: space-between; opacity: 0; transition: opacity .5s ease; }
+    .tv-home span { display: block; height: 5px; width: 18%; border-radius: 3px; background: rgba(var(--keep-rgb), .75); }
+    .tv-home span:last-child { width: 9%; }
+    .tvmock[data-state="rescue"] .tv-home { opacity: 1; }
+    .vt { width: 14cqw; aspect-ratio: 1; display: grid; place-items: center; border-radius: 24%; background: var(--c); color: var(--icon-ink); transition: opacity .5s ease, filter .5s ease, transform .5s cubic-bezier(.2, .7, .2, 1); }
+    .vt svg { width: 56%; height: 56%; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+    .tv-loading { position: absolute; inset: 0; z-index: 2; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3cqw; background: rgb(var(--screen-rgb)); opacity: 0; pointer-events: none; }
+    .tv-ring { width: 9cqw; height: 9cqw; border-radius: 50%; border: max(3px, .9cqw) solid rgba(var(--keep-rgb), .22); border-top-color: rgb(var(--keep-rgb)); }
+    .tv-loading-label { font-family: var(--sans); font-size: max(11px, 3.3cqw); color: var(--screen-label); }
+    .tv-bar { width: 36cqw; height: max(4px, .9cqw); border-radius: 99px; background: rgba(var(--keep-rgb), .2); overflow: hidden; }
+    .tv-bar i { display: block; height: 100%; width: 100%; transform: scaleX(0); transform-origin: left center; background: rgb(var(--keep-rgb)); border-radius: inherit; }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    @keyframes loadout { 0%, 74% { opacity: 1; } 100% { opacity: 0; } }
+    @keyframes barfill { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+    @keyframes tilein { from { opacity: 0; transform: scale(.7); } to { opacity: 1; transform: none; } }
+    .tvmock[data-state="rescue"] .tv-loading { animation: loadout 3.4s ease forwards; }
+    .tvmock[data-state="rescue"] .tv-ring { animation: spin .9s linear infinite; }
+    .tvmock[data-state="rescue"] .tv-bar i { animation: barfill 2.5s cubic-bezier(.4, .1, .3, 1) forwards; }
+    .tvmock[data-state="rescue"] .vt { animation: tilein .45s cubic-bezier(.2, .7, .2, 1) both; animation-delay: calc(2.7s + var(--i, 0) * 60ms); }
+    .tvmock[data-state="rescue"] .tv-home { transition-delay: 3s; }
+    .vt[data-s="a"], .vt[data-s="b"] { opacity: .2; filter: grayscale(1); transform: scale(.9); }
+    .tvmock[data-state="undo"] .vt[data-s="b"], .tvmock[data-state="all"] .vt, .tvmock[data-state="rescue"] .vt { opacity: 1; filter: none; transform: none; }
+    .recover-caption { margin: 1.25rem auto 0; color: var(--ink); min-height: 3em; max-width: 44ch; }
+    .recover-stage > .playback { display: block; margin: 1rem auto 0; }
+    .recover.is-paused .recover-progress, .recover.is-paused .tv-loading, .recover.is-paused .tv-ring, .recover.is-paused .tv-bar i, .recover.is-paused .vt { animation-play-state: paused; }
+    .tvmock.is-still .tv-loading { display: none; }
+    .tvmock.is-still .vt { animation: none !important; }
+    .tvmock.is-still .tv-home { transition: none; }
+    .sub { margin: 3.5rem 0 0; font-size: 1.25rem; }
+    .safe-band { list-style: none; padding: 0; margin: 1.5rem 0 0; display: grid; grid-template-columns: 1fr; gap: 1px; background: var(--line); color: var(--ink); border: 1px solid var(--line); border-radius: 14px; overflow: hidden; }
+    @media (min-width: 620px) { .safe-band { grid-template-columns: 1fr 1fr; } }
+    @media (min-width: 1000px) { .safe-band { grid-template-columns: repeat(3, 1fr); } }
+    .safe-band li { background: var(--surface); color: var(--ink); padding: 1.25rem; display: grid; grid-template-columns: 44px 1fr; gap: .9rem; align-items: start; }
+    .safe-band strong { display: block; }
+    .sb-text { color: var(--muted); font-size: .98rem; }
+
+    @media (prefers-reduced-motion: reduce) {
+      .hero-body .wrap > *, #order-canvas { animation: none; }
+      .js .reveal { opacity: 1; transform: none; transition: none; }
+      .btn, .flow li, .recover-tab, .vt, .tv-home, .menu-ready .site-header nav, .menu-ready .site-header nav a, .nav-indicator, .theme-switch, .theme-thumb { transition: none; }
+      .tvmock .tv-loading, .tvmock .tv-ring, .tvmock .tv-bar i, .tvmock .vt { animation: none !important; }
+      .menu-ready .site-header nav, .menu-ready .site-header nav a { transition: none !important; }
+      .theme-thumb, .theme-word, .theme-fade .theme-thumb, .theme-fade .theme-word { transition: none !important; }
+    }
+
+    /* Support */
+    .support { max-width: 720px; margin: 0 auto; text-align: center; background: var(--surface); border: 1px solid var(--line); border-radius: 18px; padding: 2.5rem 1.5rem; }
+    .support .flow-icon { width: 56px; height: 56px; margin: 0 auto 1.25rem; border-radius: 16px; }
+    .support .flow-icon svg { width: 28px; height: 28px; }
+    .support h2 { margin-bottom: .75rem; }
+    .support p { margin: 0 auto 1.5rem; color: var(--muted); }
+    .support .btn svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; vertical-align: -3px; margin-right: .5rem; }
+
+    /* Why Taxis / open source */
+    .why-grid { display: grid; gap: 2.5rem; grid-template-columns: 1fr; align-items: start; }
+    @media (min-width: 860px) { .why-grid { grid-template-columns: .8fr 1.4fr; gap: 4rem; } }
+    .why-word { font-family: var(--serif); font-weight: 700; font-size: clamp(4.5rem, 13vw, 8.5rem); line-height: 1; color: var(--accent); letter-spacing: -0.02em; margin-bottom: 1rem; }
+    .why-list { margin-top: 2rem; display: grid; gap: 1.5rem; }
+    .why-list > div { border-top: 1px solid var(--line); padding-top: 1rem; }
+    .why-list p { color: var(--muted); margin: 0; }
+    footer { padding: 3rem 0 4rem; border-top: 1px solid var(--line); color: var(--muted); font-size: .95rem; }
+    footer .links { display: flex; gap: 1.25rem; flex-wrap: wrap; margin-bottom: 1rem; }
+    @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+  </style>
+</head>
+<body>
+  <a class="skip" href="#main-content">Skip to content</a>
+  <svg class="sprite" aria-hidden="true" focusable="false">
+    <symbol id="g-play" viewBox="0 0 24 24"><path d="M9 6.5v11l9-5.5z" fill="currentColor" stroke="none"/></symbol>
+    <symbol id="g-music" viewBox="0 0 24 24"><circle cx="9" cy="17" r="2.5" fill="currentColor" stroke="none"/><path d="M11.5 17V6l6 2"/></symbol>
+    <symbol id="g-game" viewBox="0 0 24 24"><rect x="3.5" y="8" width="17" height="9" rx="4.5"/><path d="M8 12.5h3M9.5 11v3"/><circle cx="15.5" cy="12" r=".9" fill="currentColor"/><circle cx="17.5" cy="14" r=".9" fill="currentColor"/></symbol>
+    <symbol id="g-globe" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><ellipse cx="12" cy="12" rx="3.2" ry="8"/><path d="M4 12h16"/></symbol>
+    <symbol id="g-cloud" viewBox="0 0 24 24"><path d="M7 18a4 4 0 0 1-.5-7.97A5.5 5.5 0 0 1 17 9.5 4.25 4.25 0 0 1 17.5 18z" fill="currentColor" stroke="none"/></symbol>
+    <symbol id="g-chat" viewBox="0 0 24 24"><path d="M5 6h14a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2h-7l-4 3v-3H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2z" fill="currentColor" stroke="none"/></symbol>
+    <symbol id="g-gear" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M18.4 5.6l-2.1 2.1M7.7 16.3l-2.1 2.1"/></symbol>
+    <symbol id="g-bag" viewBox="0 0 24 24"><rect x="5" y="9" width="14" height="11" rx="2" fill="currentColor" stroke="none"/><path d="M9 9V7.5a3 3 0 0 1 6 0V9"/></symbol>
+    <symbol id="g-tv" viewBox="0 0 24 24"><rect x="4" y="5.5" width="16" height="11" rx="2"/><path d="M9 20h6"/></symbol>
+    <symbol id="g-photo" viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="14" rx="2"/><circle cx="9" cy="10" r="1.3" fill="currentColor" stroke="none"/><path d="M5 17l5-5 4 4 2-2 3 3"/></symbol>
+    <symbol id="g-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M12 7.5V12l3 2"/></symbol>
+    <symbol id="g-folder" viewBox="0 0 24 24"><path d="M3.5 7.5A1.5 1.5 0 0 1 5 6h4l2 2.5h8a1.5 1.5 0 0 1 1.5 1.5v7.5A1.5 1.5 0 0 1 19 19H5a1.5 1.5 0 0 1-1.5-1.5z" fill="currentColor" stroke="none"/></symbol>
+  </svg>
+
+  <header class="site-header" id="site-header">
+    <div class="wrap">
+      <a class="brand" href="#top"><img src="images/taxis-logo-small.png" alt="" width="32" height="32">Taxis</a>
+      <nav id="site-nav" aria-label="Main">
+        <span class="nav-indicator" aria-hidden="true"></span>
+        <a href="#before-after">Before &amp; after</a>
+        <a href="#the-app">The app</a>
+        <a href="#how-it-works">How it works</a>
+        <a class="nav-mobile-only" href="#command-line">Command line</a>
+        <a href="#safety">Safety</a>
+        <a href="#devices">Devices</a>
+        <a href="#why">Why Taxis</a>
+        <a href="https://github.com/Sora-022/Taxis">GitHub</a>
+        <a class="btn btn-primary nav-cta" href="https://github.com/Sora-022/Taxis/releases/latest">Download</a>
+      </nav>
+      <div class="header-actions">
+        <button class="theme-switch" id="theme-toggle" type="button" aria-label="Dark theme" aria-pressed="false">
+          <span class="theme-track" aria-hidden="true"><span class="theme-thumb"></span></span>
+          <span class="theme-words" aria-hidden="true"><span class="theme-word theme-word-light">Light</span><span class="theme-word theme-word-dark">Dark</span></span>
+        </button>
+        <button class="menu-toggle" type="button" aria-expanded="false" aria-controls="site-nav" aria-label="Open menu"><span></span><span></span><span></span></button>
+      </div>
+    </div>
+  </header>
+
+  <main id="main-content">
+  <div class="hero" id="top">
+    <canvas id="order-canvas" aria-hidden="true"></canvas>
+
+    <div class="hero-body"><div class="wrap">
+      <h1>Tidy your TV.<br>Undo any time.</h1>
+      <p class="lede" style="margin-top:1.25rem">Taxis switches off the preinstalled apps you never use on Android TV, Google TV and Fire TV. Apps are disabled, never deleted, and every session can be reversed.</p>
+      <div class="actions">
+        <a class="btn btn-primary" href="https://github.com/Sora-022/Taxis/releases/latest">Download for Windows</a>
+        <a class="btn btn-quiet" href="https://github.com/Sora-022/Taxis">View on GitHub</a>
+      </div>
+      <p class="fine">Free and open source (MIT). No accounts, ads or telemetry.</p>
+    </div></div>
+
+    <div class="hero-status"><div class="wrap"><button class="playback" id="hero-playback" type="button" aria-controls="order-canvas" data-label="hero animation" hidden>Pause animation</button></div></div>
+  </div>
+
+  <section id="before-after"><div class="wrap">
+    <h2>Before and after</h2>
+    <p class="lede">Drag the line to compare. With the optional Taxis Launcher, your Home screen shows your clock, the weather and the apps you use, instead of a wall of recommendations.</p>
+    <div class="pair">
+      <figure>
+        <div class="compare">
+          <img class="cmp-after" src="images/after-taxis-launcher-home.jpg" alt="Taxis Launcher home screen with a large clock, the date, the weather and buttons for Apps, Quick settings and Settings" width="1280" height="720" loading="lazy">
+          <img class="cmp-before" src="images/before-google-tv-home.jpg" alt="Google TV home screen with a large featured movie banner and rows of recommendations" width="1280" height="720" loading="lazy">
+          <span class="cmp-label cmp-label-before">Before</span>
+          <span class="cmp-label cmp-label-after">After</span>
+          <div class="cmp-line" aria-hidden="true"><span class="cmp-handle"></span></div>
+          <input class="cmp-range" type="range" min="0" max="100" value="50" aria-label="Drag to compare the Home screen before (Google TV) and after (Taxis Launcher)">
+        </div>
+        <figcaption><span class="tag">Home</span>Google TV Home on the left, Taxis Launcher Home on the right.</figcaption>
+      </figure>
+      <figure>
+        <div class="compare">
+          <img class="cmp-after" src="images/after-taxis-launcher-apps.jpg" alt="Taxis Launcher app grid showing 24 apps, including AnyDesk, Downloader and Netflix" width="1280" height="720" loading="lazy">
+          <img class="cmp-before" src="images/before-google-tv-apps.jpg" alt="Google TV Your apps row, sitting above rows of movie suggestions" width="1280" height="720" loading="lazy">
+          <span class="cmp-label cmp-label-before">Before</span>
+          <span class="cmp-label cmp-label-after">After</span>
+          <div class="cmp-line" aria-hidden="true"><span class="cmp-handle"></span></div>
+          <input class="cmp-range" type="range" min="0" max="100" value="50" aria-label="Drag to compare the Apps screen before (Google TV) and after (Taxis Launcher)">
+        </div>
+        <figcaption><span class="tag">Apps</span>Your apps next to suggestions on the left, just your apps in a simple grid on the right.</figcaption>
+      </figure>
+    </div>
+  </div></section>
+
+  <section id="the-app"><div class="wrap">
+    <h2>A simple window, not a command line</h2>
+    <p class="lede">Connect, review, confirm. Taxis never changes your TV until you review and confirm.</p>
+    <div class="stack">
+      <figure>
+        <img src="images/taxis-dashboard.jpg" alt="The Taxis Home screen with a Quick clean card, TV health, Taxis Home, Undo changes and Rescue TV" width="1485" height="1059" loading="lazy">
+        <figcaption><span class="tag">Home</span>Quick clean shows how many preinstalled apps can be switched off safely. Nothing is deleted, and you can undo it.</figcaption>
+      </figure>
+      <div class="pair" style="margin-top:0">
+        <figure>
+          <img src="images/taxis-connect.jpg" alt="The Taxis Connect screen with a saved TV, a Scan network button, manual IP entry and a Rescue TV button" width="1485" height="1059" loading="lazy">
+          <figcaption><span class="tag">Connect</span>Pick a saved TV, scan your network, or enter an IP address.</figcaption>
+        </figure>
+        <figure>
+          <img src="images/gui-results.png" alt="The Taxis Results screen, which logs what Taxis did step by step" width="1305" height="996" loading="lazy">
+          <figcaption><span class="tag">Results</span>What Taxis did, step by step. Green worked; red needs attention.</figcaption>
+        </figure>
+      </div>
+    </div>
+  </div></section>
+
+  <section id="how-it-works"><div class="wrap">
+    <h2>How it works</h2>
+    <p class="lede">You need a Windows PC and a TV on the same network.</p>
+    <ol class="flow">
+      <li>
+        <div class="flow-top"><span class="flow-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="m9 7-3 3 3 3m6-6 3 3-3 3M8 21h8m-4-4v4"/></svg></span><span class="flow-num" aria-hidden="true">01</span></div>
+        <h3>Turn on debugging</h3>
+        <p>On your TV, enable Developer options, then USB or network debugging.</p>
+      </li>
+      <li>
+        <div class="flow-top"><span class="flow-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M5 12a10 10 0 0 1 14 0"/><path d="M8.5 15.5a5 5 0 0 1 7 0"/><circle cx="12" cy="19" r="1" fill="currentColor"/></svg></span><span class="flow-num" aria-hidden="true">02</span></div>
+        <h3>Connect</h3>
+        <p>Open Taxis.exe, scan your network or enter the TV’s IP address, then accept the permission prompt on the TV.</p>
+      </li>
+      <li>
+        <div class="flow-top"><span class="flow-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="m6 8 1 1 2-2m-3 6 1 1 2-2m-3 6 1 1 2-2M12 8h5m-5 5h5m-5 5h5"/></svg></span><span class="flow-num" aria-hidden="true">03</span></div>
+        <h3>Review and clean</h3>
+        <p>Choose Quick clean or Set up Taxis Home. Start with the Safe profile and review every app before you confirm.</p>
+      </li>
+      <li>
+        <div class="flow-top"><span class="flow-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="2" y="3" width="16" height="10" rx="2"/><path d="M6 17h5m-3-4v4"/><rect x="14" y="14" width="8" height="7" rx="1.5"/><path d="M16 14v-2a2 2 0 0 1 4 0v2"/></svg></span><span class="flow-num" aria-hidden="true">04</span></div>
+        <h3>Turn debugging off</h3>
+        <p>When you are finished, switch debugging off on the TV again.</p>
+      </li>
+    </ol>
+    <div class="note" style="margin-top:2.5rem"><strong>Windows SmartScreen warning?</strong> Taxis.exe is not commercially code-signed, so Windows may warn you. Download it only from this repository’s <a href="https://github.com/Sora-022/Taxis/releases/latest">releases page</a> and compare its SHA-256 with the checksum in the release notes. Full guide: <a href="https://github.com/Sora-022/Taxis/blob/main/INSTRUCTIONS.md">INSTRUCTIONS.md</a>.</div>
+  </div></section>
+
+  <section id="command-line"><div class="wrap">
+    <h2>Prefer the command line?</h2>
+    <p class="lede">Everything the window does is also available in the terminal. Look first with a dry run, then choose, confirm, and undo whenever you like.</p>
+    <div class="term" aria-label="Example of the Taxis command line">
+      <div class="term-bar"><i aria-hidden="true"></i><i aria-hidden="true"></i><i aria-hidden="true"></i><button class="playback" id="terminal-playback" type="button" aria-controls="terminal" data-label="terminal example" hidden>Pause animation</button></div>
+      <pre id="terminal">python taxis.py debloat -p safe --dry-run
+Dry run only. Nothing changed.
+
+python taxis.py restore
+Restore changes from a recorded session.</pre>
+    </div>
+    <p class="fine" style="margin-top:1rem">Example output from <a href="https://github.com/Sora-022/Taxis/blob/main/INSTRUCTIONS.md">INSTRUCTIONS.md</a>. Your TV may show different apps.</p>
+  </div></section>
+
+  <section id="safety"><div class="wrap">
+    <h2>Order you can take back</h2>
+    <p class="lede">Three ways back, from a single session to a TV that won’t start. Pick one to see what it brings back.</p>
+    <div class="recover" id="recovery-demo">
+      <div class="recover-tabs" role="group" aria-label="Ways to take changes back">
+        <button class="recover-tab is-active" type="button" data-state="undo" aria-pressed="true">
+          <span class="flow-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 3-6.7"/><path d="M3 4v5h5"/></svg></span>
+          <span><strong>Undo a session</strong><small>Restore the apps from any single cleaning session.</small></span>
+          <span class="recover-progress" aria-hidden="true"></span>
+        </button>
+        <button class="recover-tab" type="button" data-state="all" aria-pressed="false">
+          <span class="flow-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="3" y="8" width="18" height="8" rx="4"/><circle cx="16" cy="12" r="2.2" fill="currentColor"/></svg></span>
+          <span><strong>Turn everything back on</strong><small>Re-enable every app Taxis disabled.</small></span>
+          <span class="recover-progress" aria-hidden="true"></span>
+        </button>
+        <button class="recover-tab" type="button" data-state="rescue" aria-pressed="false">
+          <span class="flow-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="3.5"/><path d="M5.6 5.6l3.9 3.9M14.5 14.5l3.9 3.9M18.4 5.6l-3.9 3.9M9.5 14.5l-3.9 3.9"/></svg></span>
+          <span><strong>Rescue TV</strong><small>If startup gets stuck, restore the Home components Taxis recorded.</small></span>
+          <span class="recover-progress" aria-hidden="true"></span>
+        </button>
+      </div>
+      <div class="recover-stage">
+        <div class="tvmock" data-state="undo" aria-hidden="true">
+          <div class="tvmock-frame"><div class="tvmock-screen"><div class="tv-loading"><div class="tv-ring"></div><div class="tv-loading-label">Restoring Home…</div><div class="tv-bar"><i></i></div></div><div class="tv-home"><span></span><span></span></div><div class="vt" data-s="a" style="--c:var(--app-video);--i:0"><svg viewBox="0 0 24 24"><use href="#g-play"/></svg></div><div class="vt" data-s="a" style="--c:var(--app-music);--i:1"><svg viewBox="0 0 24 24"><use href="#g-music"/></svg></div><div class="vt" data-s="a" style="--c:var(--app-game);--i:2"><svg viewBox="0 0 24 24"><use href="#g-game"/></svg></div><div class="vt" data-s="a" style="--c:var(--app-browser);--i:3"><svg viewBox="0 0 24 24"><use href="#g-globe"/></svg></div><div class="vt" data-s="b" style="--c:var(--app-cloud);--i:4"><svg viewBox="0 0 24 24"><use href="#g-cloud"/></svg></div><div class="vt" data-s="b" style="--c:var(--app-chat);--i:5"><svg viewBox="0 0 24 24"><use href="#g-chat"/></svg></div><div class="vt" data-s="b" style="--c:var(--app-settings);--i:6"><svg viewBox="0 0 24 24"><use href="#g-gear"/></svg></div><div class="vt" data-s="b" style="--c:var(--app-store);--i:7"><svg viewBox="0 0 24 24"><use href="#g-bag"/></svg></div><div class="vt" data-s="c" style="--c:var(--app-tv);--i:8"><svg viewBox="0 0 24 24"><use href="#g-tv"/></svg></div><div class="vt" data-s="c" style="--c:var(--app-photo);--i:9"><svg viewBox="0 0 24 24"><use href="#g-photo"/></svg></div><div class="vt" data-s="c" style="--c:var(--app-game);--i:10"><svg viewBox="0 0 24 24"><use href="#g-clock"/></svg></div><div class="vt" data-s="c" style="--c:var(--app-video);--i:11"><svg viewBox="0 0 24 24"><use href="#g-folder"/></svg></div></div></div>
+          <div class="tvmock-stand"></div>
+        </div>
+        <p class="recover-caption" role="status" aria-live="polite">One session undone. Apps from your other sessions stay switched off.</p>
+        <button class="playback" id="recovery-playback" type="button" aria-controls="recovery-demo" data-label="recovery demo" hidden>Pause animation</button>
+      </div>
+    </div>
+    <h3 class="sub">Built-in safeguards</h3>
+    <ul class="safe-band"><li><span class="flow-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="3.5" y="4.5" width="17" height="5" rx="1.5"/><path d="M5 9.5V18a1.5 1.5 0 0 0 1.5 1.5h11A1.5 1.5 0 0 0 19 18V9.5M10 13h4"/></svg></span><div><strong>Nothing is deleted</strong><span class="sb-text">Apps are disabled, never uninstalled.</span></div></li><li><span class="flow-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 3l7 3v5.5c0 4.4-3 7.8-7 9.5-4-1.7-7-5.1-7-9.5V6z"/><path d="M8.8 12.2l2.2 2.2 4.2-4.4"/></svg></span><div><strong>You confirm every change</strong><span class="sb-text">Taxis never changes your TV until you review and confirm.</span></div></li><li><span class="flow-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="5" y="10.5" width="14" height="9.5" rx="2"/><path d="M8 10.5V8a4 4 0 0 1 8 0v2.5"/></svg></span><div><strong>Protected system apps</strong><span class="sb-text">Essential system apps are excluded from cleaning plans.</span></div></li><li><span class="flow-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><ellipse cx="12" cy="6" rx="7" ry="2.8"/><path d="M5 6v6c0 1.5 3.1 2.8 7 2.8s7-1.3 7-2.8V6M5 12v6c0 1.5 3.1 2.8 7 2.8s7-1.3 7-2.8v-6"/></svg></span><div><strong>Separate records per TV</strong><span class="sb-text">Recovery records stay on your computer in <code>~/.taxis/</code>. Keep that folder if you may need Undo or Rescue TV.</span></div></li><li><span class="flow-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 11l8-6.5 8 6.5V19a1 1 0 0 1-1 1h-4.5v-5.5h-5V20H5a1 1 0 0 1-1-1z"/></svg></span><div><strong>Launcher stays put</strong><span class="sb-text">Taxis Launcher remains installed when a session is undone.</span></div></li><li><span class="flow-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M3 3l18 18"/><path d="M10.6 6.2A9.5 9.5 0 0 1 12 6c5 0 8.5 4 9.5 6a12 12 0 0 1-2.6 3.3M6.3 7.7C4.5 9 3.3 10.8 2.5 12c1 2 4.5 6 9.5 6 1.4 0 2.7-.3 3.9-.8"/><path d="M9.9 10a3 3 0 0 0 4.1 4.1"/></svg></span><div><strong>Private by default</strong><span class="sb-text">No accounts, advertising, analytics or telemetry. Weather may contact Open-Meteo. See <a href="https://github.com/Sora-022/Taxis/blob/main/PRIVACY.md">PRIVACY.md</a>.</span></div></li></ul>
+  </div></section>
+
+  <section id="launcher"><div class="wrap">
+    <h2>An optional, calmer Home screen</h2>
+    <p class="lede">Taxis Launcher is bundled with the app and installs on your TV if you want it.</p>
+    <figure style="margin-top:2rem;max-width:760px">
+      <img src="images/taxis-launcher-settings.jpg" alt="Taxis Settings on the TV, showing the Weather page with temperature units, use TV location and refresh weather" width="1280" height="720" loading="lazy">
+      <figcaption><span class="tag">On the TV</span>Taxis Settings: weather, clock, apps and idle screen.</figcaption>
+    </figure>
+    <div class="cols">
+      <div><h3>Simple app screen</h3><p>A clean screen with the apps you actually use, plus clock, date, place and weather.</p></div>
+      <div><h3>Backgrounds and screensaver</h3><p>Custom backgrounds and an idle screensaver.</p></div>
+      <div><h3>Quick Controls and preferences</h3><p>Remote-friendly Quick Controls, plus native settings for weather, clock, apps and idle timing.</p></div>
+      <div><h3>Optional Home-button redirect</h3><p>Google TV Home stays enabled for reliable startup. The redirect uses Android Accessibility only to notice Google TV Home opening and return you to Taxis Launcher.</p></div>
+    </div>
+  </div></section>
+
+  <section id="devices"><div class="wrap">
+    <h2>Supported devices</h2>
+    <p class="lede">Package names differ between makers, regions and firmware, so start with the Safe profile.</p>
+    <div class="table-scroll"><table>
+      <thead><tr><th scope="col">Device</th><th scope="col">Support</th></tr></thead>
+      <tbody>
+        <tr><th scope="row">TCL G13 Google TV</th><td>Verified on real hardware</td></tr>
+        <tr><th scope="row">Other Android TV and Google TV models</th><td>Likely compatible, but profiles may differ</td></tr>
+        <tr><th scope="row">Amazon Fire TV</th><td>App cleaning supported; replacement Home is unavailable</td></tr>
+        <tr><th scope="row">Samsung Tizen, LG webOS, Roku, Apple TV</th><td>Not supported</td></tr>
+      </tbody>
+    </table></div>
+  </div></section>
+
+  <section id="why"><div class="wrap">
+    <div class="why-grid">
+      <div>
+        <div class="why-word" lang="el">τάξις</div>
+        <p class="fine">Greek for “order” or “arrangement”. Taxis is a tidier TV, with every change reversible.</p>
+      </div>
+      <div>
+        <h2>Why Taxis, and why open source</h2>
+        <p class="lede" style="margin-top:1rem">Taxis changes settings on your TV, so it helps to see exactly what it does. All of it is public on GitHub.</p>
+        <div class="why-list">
+          <div><h3>Check it yourself</h3><p>Anyone can read the source, including the privacy claims: no accounts, advertising, analytics or telemetry.</p></div>
+          <div><h3>Build it yourself</h3><p>Taxis.exe isn’t commercially code-signed, so Windows may warn you. If you’d rather not trust a download, <a href="https://github.com/Sora-022/Taxis#run-from-source">run Taxis from source</a> or build the exe with the included script.</p></div>
+          <div><h3>Free to use and change</h3><p>Taxis is released under the MIT Licence, with no paid features or subscriptions.</p></div>
+          <div><h3>Credit where it’s due</h3><p>Taxis was inspired by <a href="https://github.com/Gathin23/cleanyourtv">Gathin23/cleanyourtv</a>. No code was copied.</p></div>
+        </div>
+      </div>
+    </div>
+  </div></section>
+
+  <section id="support"><div class="wrap">
+    <div class="support">
+      <div class="flow-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M5 8h11v5a5 5 0 0 1-5 5h-1a5 5 0 0 1-5-5z"/><path d="M16 9h1.5a2.5 2.5 0 0 1 0 5H16"/><path d="M8 3v2M11 3v2M14 3v2"/><path d="M4 21h13"/></svg></div>
+      <h2>Support Taxis</h2>
+      <p>Taxis is free, with no paid features or subscriptions. If it helps you, an optional tip is welcome.</p>
+      <a class="btn btn-primary" href="https://buymeacoffee.com/soranagi"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 8h11v5a5 5 0 0 1-5 5h-1a5 5 0 0 1-5-5z"/><path d="M16 9h1.5a2.5 2.5 0 0 1 0 5H16"/><path d="M4 21h13"/></svg>Buy me a coffee</a>
+      <p class="fine" style="margin:1rem auto 0">Completely optional. Thank you for using Taxis.</p>
+    </div>
+  </div></section>
+
+  </main>
+  <footer><div class="wrap">
+    <div class="links">
+      <a href="https://github.com/Sora-022/Taxis">Source code</a>
+      <a href="https://github.com/Sora-022/Taxis/blob/main/INSTRUCTIONS.md">Instructions</a>
+      <a href="https://github.com/Sora-022/Taxis/blob/main/PRIVACY.md">Privacy</a>
+      <a href="https://github.com/Sora-022/Taxis/blob/main/LICENSE">MIT Licence</a>
+      <a href="https://github.com/Sora-022/Taxis/issues">Report an issue</a>
+    </div>
+    <p>Inspired by <a href="https://github.com/Gathin23/cleanyourtv">Gathin23/cleanyourtv</a>. No code was copied. Taxis is not affiliated with Amazon, Google, TCL or any TV manufacturer.</p>
+  </div></footer>
+
+  <script>
+    // ---------- hero animation: tiles scatter, arrange inside a TV (extra clutter fades out), then Undo ----------
+    const canvas = document.getElementById("order-canvas");
+    const ctx = canvas.getContext("2d");
+    const motionPreference = window.matchMedia("(prefers-reduced-motion: reduce)");
+    let reduceMotion = motionPreference.matches;
+    // this listener keeps animation decisions in step with the visitor's system preference
+    motionPreference.addEventListener("change", (event) => { reduceMotion = event.matches; });
+
+    // this function gives a demo a pause button, visibility handling and optional interaction pausing
+    function setupPlaybackControl(root, button, start, stop, pauseOnInteraction = true) {
+      let visitorPaused = false;
+      let inView = !("IntersectionObserver" in window);
+      let pointerInside = false;
+      let focusInside = false;
+
+      // this function updates the button and starts or stops the demo for the current conditions
+      function syncPlayback() {
+        button.hidden = false;
+        button.disabled = reduceMotion;
+        button.textContent = reduceMotion ? "Reduced motion" : visitorPaused ? "Play animation" : "Pause animation";
+        button.setAttribute("aria-label", reduceMotion ? "Reduced motion is enabled" : (visitorPaused ? "Play " : "Pause ") + button.dataset.label);
+        const playing = !reduceMotion && !visitorPaused && inView && !document.hidden && !pointerInside && !focusInside;
+        root.classList.toggle("is-paused", !playing);
+        if (playing) start();
+        else stop();
+      }
+
+      // this function leaves the demo paused after the visitor chooses an individual example
+      function pauseByVisitor() {
+        visitorPaused = true;
+        syncPlayback();
+      }
+
+      // this listener toggles the visitor's playback choice without changing the demo's content
+      button.addEventListener("click", () => {
+        visitorPaused = !visitorPaused;
+        if (!visitorPaused) { pointerInside = false; focusInside = false; }
+        syncPlayback();
+      });
+      if (pauseOnInteraction) {
+        // these listeners pause reading demos while the visitor points at or uses them
+        root.addEventListener("pointerenter", () => { pointerInside = true; syncPlayback(); });
+        root.addEventListener("pointerleave", () => { pointerInside = false; syncPlayback(); });
+        root.addEventListener("focusin", () => { focusInside = true; syncPlayback(); });
+        // this listener resumes only when keyboard focus has left the whole demo
+        root.addEventListener("focusout", (event) => {
+          focusInside = root.contains(event.relatedTarget);
+          syncPlayback();
+        });
+      }
+      document.addEventListener("visibilitychange", syncPlayback);
+      motionPreference.addEventListener("change", syncPlayback);
+      if ("IntersectionObserver" in window) {
+        // this observer prevents an offscreen demo from spending time on animation
+        new IntersectionObserver((entries) => {
+          inView = entries[0].isIntersecting;
+          syncPlayback();
+        }, { threshold: 0.05 }).observe(root);
+      }
+      syncPlayback();
+      return pauseByVisitor;
+    }
+    const CYCLE_SECONDS = 14;
+    const COLUMNS = 6;
+    const ROWS = 3;
+    const CLUTTER_COUNT = 24;
+    let tiles = [];
+    let gridTiles = [];
+    let tv = null;
+    let width = 0;
+    let height = 0;
+    let tileRgb = [152, 176, 196];
+    let keepRgb = [124, 196, 255];
+    let appRgb = [108, 168, 232];
+    let frameRgb = [38, 58, 76];
+    let screenRgb = [7, 14, 21];
+    let targetColors = null;
+    let lastColorTime = 0;
+
+    // app-style colours for tiles once they are seated in the TV (generic, not real brand colours)
+    const APP_COLORS = [
+      [229, 57, 53], [30, 136, 229], [239, 108, 0], [67, 160, 71], [142, 36, 170],
+      [0, 137, 155], [236, 64, 122], [94, 106, 210], [0, 137, 123], [230, 74, 25]
+    ];
+
+    // generic app symbols drawn in a unit square (-0.5 to 0.5); none copy a real brand logo
+    const GLYPHS = {
+      // this symbol is a play button, for video apps
+      play() { ctx.beginPath(); ctx.moveTo(-0.1, -0.18); ctx.lineTo(0.2, 0); ctx.lineTo(-0.1, 0.18); ctx.closePath(); ctx.fill(); },
+      // this symbol is a music note, for audio apps
+      music() {
+        ctx.beginPath(); ctx.arc(-0.1, 0.16, 0.09, 0, Math.PI * 2); ctx.fill();
+        ctx.beginPath(); ctx.moveTo(-0.02, 0.16); ctx.lineTo(-0.02, -0.2); ctx.lineTo(0.17, -0.12); ctx.stroke();
+      },
+      // this symbol is a game pad, for games
+      game() {
+        pathRound(-0.24, -0.12, 0.48, 0.26, 0.1); ctx.stroke();
+        ctx.fillRect(-0.17, -0.02, 0.12, 0.04); ctx.fillRect(-0.13, -0.06, 0.04, 0.12);
+        ctx.beginPath(); ctx.arc(0.1, -0.01, 0.028, 0, Math.PI * 2); ctx.fill();
+        ctx.beginPath(); ctx.arc(0.17, 0.04, 0.028, 0, Math.PI * 2); ctx.fill();
+      },
+      // this symbol is a globe, for browsers
+      globe() {
+        ctx.beginPath(); ctx.arc(0, 0, 0.2, 0, Math.PI * 2); ctx.stroke();
+        ctx.beginPath(); ctx.ellipse(0, 0, 0.08, 0.2, 0, 0, Math.PI * 2); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(-0.2, 0); ctx.lineTo(0.2, 0); ctx.stroke();
+      },
+      // this symbol is a cloud, for weather
+      cloud() {
+        ctx.beginPath(); ctx.arc(-0.1, 0.04, 0.1, 0, Math.PI * 2); ctx.fill();
+        ctx.beginPath(); ctx.arc(0.02, -0.03, 0.14, 0, Math.PI * 2); ctx.fill();
+        ctx.beginPath(); ctx.arc(0.14, 0.05, 0.09, 0, Math.PI * 2); ctx.fill();
+        ctx.fillRect(-0.1, 0.04, 0.24, 0.1);
+      },
+      // this symbol is a speech bubble, for messaging
+      chat() {
+        pathRound(-0.2, -0.17, 0.4, 0.28, 0.07); ctx.fill();
+        ctx.beginPath(); ctx.moveTo(-0.1, 0.1); ctx.lineTo(-0.15, 0.2); ctx.lineTo(0.0, 0.1); ctx.closePath(); ctx.fill();
+      },
+      // this symbol is a cog, for settings
+      gear() {
+        ctx.beginPath(); ctx.arc(0, 0, 0.11, 0, Math.PI * 2); ctx.stroke();
+        for (let i = 0; i < 8; i++) { ctx.save(); ctx.rotate(i * Math.PI / 4); ctx.fillRect(-0.025, -0.21, 0.05, 0.07); ctx.restore(); }
+      },
+      // this symbol is a shopping bag, for stores
+      bag() {
+        pathRound(-0.17, -0.05, 0.34, 0.26, 0.04); ctx.fill();
+        ctx.beginPath(); ctx.arc(0, -0.05, 0.09, Math.PI, 0); ctx.stroke();
+      },
+      // this symbol is a screen with a stand, for live TV or casting
+      tv() {
+        pathRound(-0.21, -0.15, 0.42, 0.28, 0.04); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(-0.1, 0.2); ctx.lineTo(0.1, 0.2); ctx.stroke();
+      },
+      // this symbol is a picture with a sun and hills, for photos
+      photo() {
+        pathRound(-0.21, -0.16, 0.42, 0.32, 0.05); ctx.stroke();
+        ctx.beginPath(); ctx.arc(-0.08, -0.05, 0.04, 0, Math.PI * 2); ctx.fill();
+        ctx.beginPath(); ctx.moveTo(-0.17, 0.12); ctx.lineTo(-0.02, -0.02); ctx.lineTo(0.08, 0.08); ctx.lineTo(0.12, 0.04); ctx.lineTo(0.18, 0.12); ctx.stroke();
+      },
+      // this symbol is a clock face, for clock or timer apps
+      clock() {
+        ctx.beginPath(); ctx.arc(0, 0, 0.2, 0, Math.PI * 2); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(0, -0.11); ctx.lineTo(0, 0); ctx.lineTo(0.08, 0.05); ctx.stroke();
+      },
+      // this symbol is a folder, for files
+      folder() {
+        ctx.beginPath(); ctx.moveTo(-0.2, -0.12); ctx.lineTo(-0.05, -0.12); ctx.lineTo(0, -0.06); ctx.lineTo(0.2, -0.06);
+        ctx.lineTo(0.2, 0.15); ctx.lineTo(-0.2, 0.15); ctx.closePath(); ctx.fill();
+      }
+    };
+    const GLYPH_NAMES = Object.keys(GLYPHS);
+
+    // this function paints one generic app symbol at a given size, colour and opacity
+    function drawGlyph(name, size, rgb, alpha) {
+      ctx.save();
+      ctx.scale(size, size);
+      ctx.fillStyle = rgba(rgb, alpha);
+      ctx.strokeStyle = rgba(rgb, alpha);
+      ctx.lineWidth = 0.055;
+      ctx.lineCap = "round";
+      ctx.lineJoin = "round";
+      GLYPHS[name]();
+      ctx.restore();
+    }
+
+    // this function turns a CSS value like "152, 176, 196" into a list of three numbers
+    function parseRgb(text) {
+      return text.split(",").map((part) => Number(part.trim()));
+    }
+
+    // this function builds a CSS rgba() colour string from three numbers and an opacity
+    function rgba(rgb, alpha) {
+      return "rgba(" + rgb[0] + "," + rgb[1] + "," + rgb[2] + "," + alpha + ")";
+    }
+
+    // this function blends two colours; amount 0 gives the first, 1 gives the second
+    function mixRgb(from, to, amount) {
+      return from.map((value, index) => Math.round(value + (to[index] - value) * amount));
+    }
+
+    // this function reads the theme colours from CSS; the first call sets them at once, later calls set a new target to fade toward
+    function readColors() {
+      const styles = getComputedStyle(document.documentElement);
+      const next = {
+        tile: parseRgb(styles.getPropertyValue("--tile-rgb")),
+        keep: parseRgb(styles.getPropertyValue("--keep-rgb")),
+        app: parseRgb(styles.getPropertyValue("--app-rgb")),
+        frame: parseRgb(styles.getPropertyValue("--frame-rgb")),
+        screen: parseRgb(styles.getPropertyValue("--screen-rgb"))
+      };
+      if (!targetColors) {
+        tileRgb = next.tile;
+        keepRgb = next.keep;
+        appRgb = next.app;
+        frameRgb = next.frame;
+        screenRgb = next.screen;
+      }
+      targetColors = next;
+    }
+
+    // this function moves the canvas colours a little toward the theme colours each frame, so a theme switch fades smoothly
+    function easeColors(milliseconds) {
+      const elapsed = Math.max(0, Math.min(100, milliseconds - lastColorTime));
+      lastColorTime = milliseconds;
+      if (!targetColors) return;
+      const amount = reduceMotion ? 1 : 1 - Math.exp(-elapsed / 110);
+      const toward = (current, goal) => current.map((value, index) => value + (goal[index] - value) * amount);
+      tileRgb = toward(tileRgb, targetColors.tile);
+      keepRgb = toward(keepRgb, targetColors.keep);
+      appRgb = toward(appRgb, targetColors.app);
+      frameRgb = toward(frameRgb, targetColors.frame);
+      screenRgb = toward(screenRgb, targetColors.screen);
+    }
+
+    // this function eases a 0 to 1 value so movement starts and ends gently
+    function easeInOut(value) {
+      return value < 0.5 ? 4 * value * value * value : 1 - Math.pow(-2 * value + 2, 3) / 2;
+    }
+
+    // this function says how ordered the tiles are (0 = scattered, 1 = inside the TV) at a point in the cycle
+    function orderAmount(seconds) {
+      if (seconds < 4) return 0;
+      if (seconds < 7) return easeInOut((seconds - 4) / 3);
+      if (seconds < 11) return 1;
+      return 1 - easeInOut((seconds - 11) / 3);
+    }
+
+    // this function adds a rounded-rectangle path to the canvas, with a fallback for older browsers
+    function pathRound(x, y, w, h, radius) {
+      ctx.beginPath();
+      if (ctx.roundRect) { ctx.roundRect(x, y, w, h, radius); } else { ctx.rect(x, y, w, h); }
+    }
+
+    // this function works out where the TV sits: right side on wide screens, below the text on narrow ones
+    function computeTv() {
+      const narrow = width < 900;
+      const frameWidth = narrow ? width * 0.88 : Math.min(width * 0.4, 520);
+      const bezel = frameWidth * 0.028;
+      const screenWidth = frameWidth - bezel * 2;
+      const screenHeight = screenWidth * 9 / 16;
+      const frameHeight = screenHeight + bezel * 2;
+      const x = narrow ? (width - frameWidth) / 2 : width - frameWidth - Math.max(24, width * 0.04);
+      const y = narrow ? height - frameHeight - 100 : (height - frameHeight - 24) / 2;
+      return {
+        x: x, y: y, frameWidth: frameWidth, frameHeight: frameHeight, bezel: bezel,
+        screenX: x + bezel, screenY: y + bezel, screenWidth: screenWidth, screenHeight: screenHeight,
+        pad: screenWidth * 0.05, headerHeight: screenHeight * 0.2
+      };
+    }
+
+    // this function returns a shuffled copy of a list, so icons and colours are dealt out evenly
+    function shuffled(list) {
+      const copy = list.slice();
+      for (let i = copy.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [copy[i], copy[j]] = [copy[j], copy[i]];
+      }
+      return copy;
+    }
+
+    // this function makes one tile with a random drifting spot, then adds any extra settings passed in
+    function makeTile(cell, extra) {
+      return Object.assign({
+        baseX: Math.random() * width,
+        baseY: Math.random() * height,
+        scatterSize: cell * (0.5 + Math.random() * 0.7),
+        rotation: (Math.random() - 0.5) * 1.4,
+        speed: 0.4 + Math.random() * 0.5,
+        phase: Math.random() * Math.PI * 2,
+        glyph: GLYPH_NAMES[Math.floor(Math.random() * GLYPH_NAMES.length)],
+        appColor: APP_COLORS[Math.floor(Math.random() * APP_COLORS.length)]
+      }, extra);
+    }
+
+    // this function builds the tiles: some have a seat in the TV's grid, the rest are clutter that fades away
+    function buildTiles() {
+      tv = computeTv();
+      const areaWidth = tv.screenWidth - tv.pad * 2;
+      const areaHeight = tv.screenHeight - tv.headerHeight - tv.pad;
+      const cell = Math.min(areaWidth / COLUMNS, areaHeight / ROWS);
+      const gridLeft = tv.screenX + (tv.screenWidth - cell * COLUMNS) / 2;
+      const gridTop = tv.screenY + tv.headerHeight + (areaHeight - cell * ROWS) / 2;
+      tiles = [];
+      const glyphDeck = shuffled(GLYPH_NAMES);
+      const colorDeck = shuffled(APP_COLORS);
+      for (let row = 0; row < ROWS; row++) {
+        for (let col = 0; col < COLUMNS; col++) {
+          const seat = row * COLUMNS + col;
+          tiles.push(makeTile(cell, {
+            hasTarget: true,
+            glyph: glyphDeck[seat % glyphDeck.length],
+            appColor: colorDeck[seat % colorDeck.length],
+            gridX: gridLeft + col * cell + cell / 2,
+            gridY: gridTop + row * cell + cell / 2,
+            size: cell * 0.74
+          }));
+        }
+      }
+      for (let i = 0; i < CLUTTER_COUNT; i++) {
+        tiles.push(makeTile(cell, { hasTarget: false }));
+      }
+      gridTiles = tiles.filter((tile) => tile.hasTarget);
+    }
+
+    // this function draws the TV (frame, screen, stand and a tiny header) and fades it in as order increases
+    function drawTv(order) {
+      const strength = 0.2 + 0.8 * order;
+      ctx.save();
+      ctx.shadowColor = rgba(keepRgb, 0.35 * order);
+      ctx.shadowBlur = 40 * order;
+      ctx.fillStyle = rgba(frameRgb, strength);
+      pathRound(tv.x, tv.y, tv.frameWidth, tv.frameHeight, 14);
+      ctx.fill();
+      ctx.restore();
+
+      ctx.fillStyle = rgba(screenRgb, strength);
+      pathRound(tv.screenX, tv.screenY, tv.screenWidth, tv.screenHeight, 8);
+      ctx.fill();
+
+      ctx.fillStyle = rgba(frameRgb, strength);
+      ctx.fillRect(tv.x + tv.frameWidth / 2 - tv.frameWidth * 0.03, tv.y + tv.frameHeight, tv.frameWidth * 0.06, 12);
+      pathRound(tv.x + tv.frameWidth / 2 - tv.frameWidth * 0.17, tv.y + tv.frameHeight + 12, tv.frameWidth * 0.34, 7, 3.5);
+      ctx.fill();
+
+      const markY = tv.screenY + tv.screenHeight * 0.07;
+      const markHeight = tv.screenHeight * 0.035;
+      ctx.fillStyle = rgba(keepRgb, 0.7 * order);
+      pathRound(tv.screenX + tv.pad, markY, tv.screenWidth * 0.12, markHeight, 3);
+      ctx.fill();
+      pathRound(tv.screenX + tv.screenWidth - tv.pad - tv.screenWidth * 0.07, markY, tv.screenWidth * 0.07, markHeight, 3);
+      ctx.fill();
+    }
+
+    // this function paints one frame: the TV first, then every tile blended between its drifting spot and its seat
+    function draw(milliseconds) {
+      easeColors(milliseconds);
+      const seconds = (milliseconds / 1000) % CYCLE_SECONDS;
+      const order = orderAmount(seconds);
+      ctx.clearRect(0, 0, width, height);
+      drawTv(order);
+
+      const focused = gridTiles[Math.floor(milliseconds / 1100) % gridTiles.length];
+      const focusAmount = Math.pow(order, 4);
+
+      tiles.forEach((tile) => {
+        const time = milliseconds / 1000 * tile.speed + tile.phase;
+        const driftX = tile.baseX + Math.sin(time) * 40;
+        const driftY = tile.baseY + Math.cos(time) * 40;
+        let x = driftX;
+        let y = driftY;
+        let size = tile.scatterSize;
+        let angle = tile.rotation;
+        let bodyColor;
+        let bodyAlpha;
+        let glyphColor;
+        let glyphAlpha;
+
+        if (tile.hasTarget) {
+          x = driftX + (tile.gridX - driftX) * order;
+          y = driftY + (tile.gridY - driftY) * order;
+          size = tile.scatterSize + (tile.size - tile.scatterSize) * order;
+          angle = tile.rotation * (1 - order);
+          if (tile === focused) size *= 1 + 0.1 * focusAmount;
+          bodyColor = mixRgb(tileRgb, tile.appColor, order);
+          bodyAlpha = 0.14 + 0.8 * order;
+          glyphColor = mixRgb(tileRgb, [255, 255, 255], order);
+          glyphAlpha = 0.3 + 0.65 * order;
+        } else {
+          bodyColor = tileRgb;
+          bodyAlpha = 0.14 * (1 - order);
+          glyphColor = tileRgb;
+          glyphAlpha = 0.3 * (1 - order);
+          if (bodyAlpha < 0.005) return;
+        }
+
+        ctx.save();
+        ctx.translate(x, y);
+        ctx.rotate(angle);
+        ctx.fillStyle = rgba(bodyColor, bodyAlpha);
+        pathRound(-size / 2, -size / 2, size, size, size * 0.24);
+        ctx.fill();
+        drawGlyph(tile.glyph, size, glyphColor, glyphAlpha);
+        if (tile === focused && focusAmount > 0.01) {
+          ctx.strokeStyle = rgba([255, 255, 255], 0.9 * focusAmount);
+          ctx.lineWidth = 2.5;
+          pathRound(-size / 2 - 4, -size / 2 - 4, size + 8, size + 8, size * 0.28);
+          ctx.stroke();
+        }
+        ctx.restore();
+      });
+
+    }
+
+    let heroFrame = null;
+    let heroElapsed = 0;
+    let previousHeroFrame = null;
+
+    // this function sizes the canvas and redraws its current frame without restarting the animation
+    function resizeCanvas() {
+      if (!ctx) return;
+      const ratio = window.devicePixelRatio || 1;
+      width = canvas.clientWidth;
+      height = canvas.clientHeight;
+      canvas.width = Math.round(width * ratio);
+      canvas.height = Math.round(height * ratio);
+      ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
+      readColors();
+      buildTiles();
+      draw(reduceMotion ? 8000 : heroElapsed);
+    }
+
+    // this function advances only the elapsed time for frames that are actually playing
+    function loop(milliseconds) {
+      if (previousHeroFrame !== null) heroElapsed += milliseconds - previousHeroFrame;
+      previousHeroFrame = milliseconds;
+      draw(heroElapsed);
+      heroFrame = requestAnimationFrame(loop);
+    }
+
+    // this function resumes the hero without creating a second animation loop
+    function playHero() {
+      if (!ctx || heroFrame !== null) return;
+      previousHeroFrame = null;
+      heroFrame = requestAnimationFrame(loop);
+    }
+
+    // this function freezes the hero or shows its still frame when reduced motion is enabled
+    function pauseHero() {
+      cancelAnimationFrame(heroFrame);
+      heroFrame = null;
+      previousHeroFrame = null;
+      if (reduceMotion && ctx) draw(8000);
+    }
+
+    resizeCanvas();
+    window.addEventListener("resize", resizeCanvas);
+    window.addEventListener("themechange", () => {
+      readColors();
+      if (ctx) draw(reduceMotion ? 8000 : heroElapsed);
+    });
+    setupPlaybackControl(canvas.parentElement, document.getElementById("hero-playback"), playHero, pauseHero, false);
+
+    // ---------- terminal demo: real commands and messages from INSTRUCTIONS.md ----------
+    const terminalScript = [
+      { kind: "cmd", text: "python taxis.py debloat -p safe -d 192.168.1.50 --dry-run" },
+      { kind: "out", text: "connected to 192.168.1.50:5555\nProfile 'safe': 11 installed package(s) found.\nDisabling does NOT uninstall them.\n  1) com.vectorunit.red   preloaded game\n  2) com.tencent.qqlivei18n   WeTV\nDry run only. Nothing changed." },
+      { kind: "cmd", text: "python taxis.py debloat -p safe -d 192.168.1.50" },
+      { kind: "out", text: "You selected 9 app(s).\nDisable these apps? Type YES to continue: YES" },
+      { kind: "done", text: "Disabled 9/9. Undo anytime: python taxis.py restore" },
+      { kind: "cmd", text: "python taxis.py restore" },
+      { kind: "done", text: "Restored. Everything is back on." }
+    ];
+    const terminal = document.getElementById("terminal");
+
+    // this function adds a new line element to the terminal and returns it
+    function addLine(kind) {
+      const line = document.createElement("div");
+      line.className = kind;
+      terminal.append(line);
+      return line;
+    }
+
+    let terminalTimer = null;
+    let terminalIndex = 0;
+    let terminalCharacter = 0;
+    let terminalLine = null;
+    let resetTerminalOnPlay = true;
+
+    // this function types one character or output line, then schedules the next cancellable step
+    function advanceTerminal() {
+      if (terminalIndex === terminalScript.length) {
+        terminal.textContent = "";
+        terminalIndex = 0;
+      }
+      const entry = terminalScript[terminalIndex];
+      if (!terminalLine) terminalLine = addLine(entry.kind);
+      if (entry.kind === "cmd" && terminalCharacter < entry.text.length) {
+        terminalLine.textContent += entry.text[terminalCharacter++];
+        terminalTimer = setTimeout(advanceTerminal, 28);
+        return;
+      }
+      terminalLine.textContent = entry.text;
+      terminalLine = null;
+      terminalCharacter = 0;
+      terminalIndex++;
+      const delay = terminalIndex === terminalScript.length ? 4000 : entry.kind === "cmd" ? 350 : 900;
+      terminalTimer = setTimeout(advanceTerminal, delay);
+    }
+
+    // this function resumes the terminal at the same character instead of creating another loop
+    function playTerminal() {
+      if (terminalTimer !== null) return;
+      if (resetTerminalOnPlay) {
+        terminal.textContent = "";
+        terminalIndex = 0;
+        terminalCharacter = 0;
+        terminalLine = null;
+        resetTerminalOnPlay = false;
+      }
+      advanceTerminal();
+    }
+
+    // this function cancels pending typing and provides the full example for reduced motion
+    function pauseTerminal() {
+      clearTimeout(terminalTimer);
+      terminalTimer = null;
+      if (reduceMotion) {
+        terminal.textContent = "";
+        // this loop shows static output instead of a typing effect
+        terminalScript.forEach((entry) => { addLine(entry.kind).textContent = entry.text; });
+        resetTerminalOnPlay = true;
+      }
+    }
+    setupPlaybackControl(terminal.parentElement, document.getElementById("terminal-playback"), playTerminal, pauseTerminal);
+
+    // ---------- header: mobile menu and scroll look ----------
+    const siteHeader = document.getElementById("site-header");
+    const menuToggle = siteHeader.querySelector(".menu-toggle");
+
+    // this function opens or closes the mobile menu and keeps the button's accessibility state in sync
+    function setMenuOpen(open) {
+      siteHeader.classList.toggle("open", open);
+      menuToggle.setAttribute("aria-expanded", String(open));
+      menuToggle.setAttribute("aria-label", open ? "Close menu" : "Open menu");
+    }
+
+    menuToggle.addEventListener("click", () => setMenuOpen(!siteHeader.classList.contains("open")));
+    siteHeader.querySelectorAll("nav a").forEach((link) => link.addEventListener("click", () => setMenuOpen(false)));
+    document.addEventListener("keydown", (event) => {
+      if (event.key === "Escape" && siteHeader.classList.contains("open")) { setMenuOpen(false); menuToggle.focus(); }
+    });
+    window.matchMedia("(min-width: 1100px)").addEventListener("change", (event) => { if (event.matches) setMenuOpen(false); });
+    document.documentElement.classList.add("menu-ready");
+
+    // ---------- theme: light by default, with a switch that remembers the visitor's choice ----------
+    const themeToggle = document.getElementById("theme-toggle");
+    const themeColorMeta = document.querySelector('meta[name="theme-color"]');
+    const THEME_COLORS = { dark: "#0b1320", light: "#f6f7f9" };
+
+    // this function remembers the visitor's choice for next time, when the browser allows it
+    function saveTheme(theme) {
+      try {
+        localStorage.setItem("taxis-theme", theme);
+      } catch (error) {
+        console.info("Theme choice could not be saved:", error.name);
+      }
+    }
+
+    // this function applies a theme and synchronizes the switch, browser bar and canvas
+    function applyTheme(theme, animate) {
+      const root = document.documentElement;
+      if (animate && !reduceMotion) {
+        root.classList.add("theme-fade");
+        setTimeout(() => root.classList.remove("theme-fade"), 650);
+      }
+      root.setAttribute("data-theme", theme);
+      themeColorMeta.setAttribute("content", THEME_COLORS[theme]);
+      themeToggle.setAttribute("aria-pressed", String(theme === "dark"));
+      window.dispatchEvent(new Event("themechange"));
+    }
+
+    // this listener toggles the theme and remembers the visitor's choice
+    themeToggle.addEventListener("click", () => {
+      const choice = document.documentElement.getAttribute("data-theme") === "dark" ? "light" : "dark";
+      applyTheme(choice, true);
+      saveTheme(choice);
+    });
+    applyTheme(document.documentElement.getAttribute("data-theme") || "light", false);
+    document.documentElement.classList.add("js-theme");
+
+    // ---------- smooth motion: staggered menu links, scroll reveal, current-section highlight ----------
+    siteHeader.querySelectorAll("nav a").forEach((link, index) => link.style.setProperty("--i", index));
+
+    const REVEAL_SELECTORS = [
+      "section .wrap > h2", "section .wrap > .lede", "section .wrap > p", "section .wrap > figure", "section .wrap > .term",
+      "section .wrap > .note", "section .wrap > .table-scroll", "section .wrap > .actions", "section .wrap > .sub", "section .wrap > .support",
+      ".stack > *", ".pair > *", ".cols > *", ".flow > li", ".recover > *", ".safe-band > li",
+      ".why-grid .why-word", ".why-grid .fine", ".why-grid h2", ".why-grid .lede", ".why-list > div"
+    ].join(",");
+
+    // this function hides each content block, then fades it up (with a small stagger) as it scrolls into view
+    function initReveal() {
+      if (reduceMotion || !("IntersectionObserver" in window)) return;
+      const targets = Array.from(document.querySelectorAll(REVEAL_SELECTORS));
+      const siblingCount = new Map();
+      targets.forEach((element) => {
+        const index = siblingCount.get(element.parentElement) || 0;
+        siblingCount.set(element.parentElement, index + 1);
+        element.style.setProperty("--reveal-delay", Math.min(index, 5) * 70 + "ms");
+        element.classList.add("reveal");
+      });
+      const watcher = new IntersectionObserver((entries) => {
+        entries.forEach((entry) => {
+          if (!entry.isIntersecting) return;
+          const element = entry.target;
+          watcher.unobserve(element);
+          element.classList.add("in");
+          // once the fade has finished, the helper classes are removed so hover effects work normally
+          setTimeout(() => {
+            element.classList.remove("reveal", "in");
+            element.style.removeProperty("--reveal-delay");
+          }, 1200);
+        });
+      }, { threshold: 0.1, rootMargin: "0px 0px -6% 0px" });
+      targets.forEach((element) => watcher.observe(element));
+      document.documentElement.classList.add("js");
+    }
+
+    const navIndicator = siteHeader.querySelector(".nav-indicator");
+    let activeNavLink = null;
+    let spyLocked = false;
+    let spyUnlockTimer = null;
+
+    // this function slides the underline under the given menu link, or fades it out when there is none
+    function moveNavIndicator(link) {
+      if (!navIndicator) return;
+      if (!link || getComputedStyle(navIndicator).display === "none") {
+        navIndicator.style.opacity = "0";
+        return;
+      }
+      const firstPlacement = navIndicator.style.opacity !== "1";
+      if (firstPlacement) navIndicator.classList.add("is-placing");
+      navIndicator.style.transform = "translate(" + link.offsetLeft + "px, " + (link.offsetTop + link.offsetHeight + 2) + "px) scaleX(" + link.offsetWidth + ")";
+      navIndicator.style.opacity = "1";
+      if (firstPlacement) {
+        // the first placement jumps into position while fading in, so the underline never sweeps in from the corner
+        void navIndicator.offsetWidth;
+        navIndicator.classList.remove("is-placing");
+      }
+    }
+
+    // this function marks one menu link as the current one (or none) and moves the underline to it
+    function setActiveNavLink(link) {
+      if (link === activeNavLink) return;
+      activeNavLink = link;
+      siteHeader.querySelectorAll("nav a").forEach((item) => item.removeAttribute("aria-current"));
+      if (link) link.setAttribute("aria-current", "true");
+      moveNavIndicator(link);
+    }
+
+    // this function pauses the scroll-based highlight while a menu click is scrolling, so the underline goes straight to the clicked link
+    function lockScrollSpy() {
+      spyLocked = true;
+      clearTimeout(spyUnlockTimer);
+      const unlock = () => {
+        spyLocked = false;
+        clearTimeout(spyUnlockTimer);
+        window.removeEventListener("scrollend", unlock);
+      };
+      window.addEventListener("scrollend", unlock, { once: true });
+      spyUnlockTimer = setTimeout(unlock, 1600);
+    }
+
+    // this function keeps the menu underline in step with the section in view, and with clicks on the menu
+    function initScrollSpy() {
+      const links = new Map();
+      siteHeader.querySelectorAll('nav a[href^="#"]').forEach((link) => links.set(link.getAttribute("href").slice(1), link));
+      links.forEach((link) => link.addEventListener("click", () => {
+        setActiveNavLink(link);
+        lockScrollSpy();
+      }));
+      siteHeader.querySelector(".brand").addEventListener("click", () => {
+        setActiveNavLink(null);
+        lockScrollSpy();
+      });
+      window.addEventListener("resize", () => moveNavIndicator(activeNavLink));
+      if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => moveNavIndicator(activeNavLink));
+      if (!("IntersectionObserver" in window)) return;
+      const watcher = new IntersectionObserver((entries) => {
+        if (spyLocked) return;
+        entries.forEach((entry) => {
+          if (entry.isIntersecting) setActiveNavLink(links.get(entry.target.id) || null);
+        });
+      }, { rootMargin: "-40% 0px -55% 0px" });
+      document.querySelectorAll("#top, section[id]").forEach((section) => watcher.observe(section));
+    }
+
+    initReveal();
+    initScrollSpy();
+
+    // ---------- recovery explorer: pick a way back and watch the mock TV respond ----------
+    const RECOVER_CAPTIONS = {
+      undo: "One session undone. Apps from your other sessions stay switched off.",
+      all: "Every app Taxis disabled is back on.",
+      rescue: "Home components restored, so the TV can start again.",
+      rescueLoading: "Restoring Home components…"
+    };
+    const RECOVER_ORDER = ["undo", "all", "rescue"];
+    const RECOVER_STEP_MS = 6500;
+
+    // this function provides recovery examples with visible playback and static visitor selections
+    function initRecover() {
+      const root = document.querySelector(".recover");
+      if (!root) return;
+      const buttons = Array.from(root.querySelectorAll(".recover-tab"));
+      const tvmock = root.querySelector(".tvmock");
+      const caption = root.querySelector(".recover-caption");
+      let current = "undo";
+      let timer = null;
+
+      // this function shows one recovery option: marks its button, switches the TV picture and updates the caption
+      function show(state) {
+        current = state;
+        tvmock.dataset.state = state;
+        const still = reduceMotion || root.classList.contains("is-paused");
+        tvmock.classList.toggle("is-still", still);
+        caption.textContent = state === "rescue" && !still ? RECOVER_CAPTIONS.rescueLoading : RECOVER_CAPTIONS[state];
+        buttons.forEach((button) => {
+          const active = button.dataset.state === state;
+          button.classList.toggle("is-active", active);
+          button.setAttribute("aria-pressed", String(active));
+        });
+      }
+
+      // this function moves on to the next option in the loop
+      function advance() {
+        show(RECOVER_ORDER[(RECOVER_ORDER.indexOf(current) + 1) % RECOVER_ORDER.length]);
+      }
+
+      // this function starts one recovery cycle timer without announcing automatic changes
+      function play() {
+        if (timer !== null) return;
+        root.classList.add("is-auto");
+        caption.setAttribute("aria-live", "off");
+        timer = setInterval(advance, RECOVER_STEP_MS);
+      }
+
+      // this function stops cycling and settles the selected recovery example for reading
+      function pause() {
+        clearInterval(timer);
+        timer = null;
+        root.classList.remove("is-auto");
+        caption.setAttribute("aria-live", "polite");
+        show(current);
+      }
+
+      const pauseRecovery = setupPlaybackControl(root, document.getElementById("recovery-playback"), play, pause);
+      // these listeners show the chosen final result and leave automatic cycling paused
+      buttons.forEach((button) => button.addEventListener("click", () => {
+        pauseRecovery();
+        show(button.dataset.state);
+      }));
+      // this listener describes the restored Home only after the visible loading animation finishes
+      tvmock.querySelector(".tv-loading").addEventListener("animationend", (event) => {
+        if (event.animationName === "loadout" && current === "rescue") caption.textContent = RECOVER_CAPTIONS.rescue;
+      });
+      show("undo");
+    }
+
+    initRecover();
+
+    // ---------- before/after sliders ----------
+    // this function moves a slider's divider to a position (0 to 100) and updates the text for screen readers
+    function setComparePosition(compare, value) {
+      const range = compare.querySelector(".cmp-range");
+      range.value = value;
+      compare.style.setProperty("--pos", value + "%");
+      range.setAttribute("aria-valuetext", Math.round(value) + " percent before");
+    }
+
+    // this function wires up one slider so dragging or arrow keys move the divider, with a one-time wiggle as a hint
+    function initCompare(compare) {
+      const range = compare.querySelector(".cmp-range");
+      let userTouched = false;
+      range.addEventListener("pointerdown", () => { userTouched = true; });
+      range.addEventListener("input", () => {
+        userTouched = true;
+        setComparePosition(compare, Number(range.value));
+      });
+      setComparePosition(compare, 50);
+      if (reduceMotion || !("IntersectionObserver" in window)) return;
+
+      const watcher = new IntersectionObserver((entries) => {
+        if (!entries[0].isIntersecting) return;
+        watcher.disconnect();
+        const start = performance.now();
+        // this function nudges the divider left and right once, unless the visitor has already touched it
+        function wiggle(now) {
+          if (userTouched) return;
+          const progress = Math.min(1, (now - start) / 1400);
+          setComparePosition(compare, 50 + 18 * Math.sin(progress * Math.PI * 2));
+          if (progress < 1) requestAnimationFrame(wiggle);
+        }
+        requestAnimationFrame(wiggle);
+      }, { threshold: 0.6 });
+      watcher.observe(compare);
+    }
+
+    document.querySelectorAll(".compare").forEach(initCompare);
+  </script>
+</body>
+</html>
