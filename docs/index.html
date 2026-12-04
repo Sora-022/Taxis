@@ -130,6 +130,26 @@
     .site-header nav a.nav-cta:hover { color: var(--btn-ink); }
     .header-actions { display: flex; align-items: center; gap: .5rem; margin-left: 1rem; }
     .site-header nav { margin-left: auto; }
+    .nav-explore { position: relative; }
+    .nav-explore summary { display: flex; align-items: center; gap: .5rem; min-height: 44px; color: var(--ink); cursor: pointer; list-style: none; }
+    .nav-explore summary::-webkit-details-marker { display: none; }
+    .nav-explore summary:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
+    .explore-links { position: absolute; top: 100%; right: 0; width: 230px; max-height: 70vh; overflow-y: auto; padding: .75rem; background: var(--bg); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: 0 12px 30px var(--shadow-medium); }
+    .site-header .explore-links a { display: block; padding: .65rem .75rem; }
+    .site-header .explore-links a:hover { background: var(--surface); }
+    .nav-explore .nav-indicator { display: none; }
+    @keyframes explore-open {
+      from { opacity: 0; transform: translateY(-6px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    @media (min-width: 1100px) {
+      .nav-explore[open] .explore-links {
+        animation: explore-open .22s ease-out;
+      }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .nav-explore[open] .explore-links { animation: none; }
+    }
     .theme-fade, .theme-fade *, .theme-fade *::before, .theme-fade *::after { transition: background-color .5s ease, color .5s ease, border-color .5s ease, fill .5s ease, stroke .5s ease, box-shadow .5s ease !important; }
     /* Switch motion inspired by Bodyhc, https://uiverse.io/Bodyhc/red-lionfish-43. MIT notice: licenses/bodyhc-toggle.txt. */
     .theme-switch { display: none; align-items: center; gap: 12px; flex-shrink: 0; min-width: 96px; height: 44px; padding: 0 4px; border: 0; border-radius: 6px; background: transparent; color: var(--ink); font: 500 .9rem var(--sans); cursor: pointer; }
@@ -174,6 +194,11 @@
       .site-header .wrap { gap: .5rem; }
       .brand { gap: .4rem; font-size: 1.1rem; }
       .header-actions { gap: .25rem; }
+    }
+    @media (max-width: 1099px) {
+      .nav-explore { display: contents; }
+      .nav-explore > summary { display: none; }
+      .nav-explore > .explore-links { display: block; position: static; width: auto; max-height: none; overflow: visible; padding: 0; border: 0; box-shadow: none; background: transparent; }
     }
     .hero-body { flex: 1; display: flex; align-items: center; padding: 5.5rem 0 5rem; }
     .hero-body > .wrap { width: 100%; }
@@ -334,6 +359,8 @@
       .tvmock .tv-loading, .tvmock .tv-ring, .tvmock .tv-bar i, .tvmock .vt { animation: none !important; }
       .menu-ready .site-header nav, .menu-ready .site-header nav a { transition: none !important; }
       .theme-thumb, .theme-word, .theme-fade .theme-thumb, .theme-fade .theme-word { transition: none !important; }
+      .theme-fade, .theme-fade *, .theme-fade *::before,
+      .theme-fade *::after { transition: none !important; }
     }
 
     /* Support */
@@ -377,6 +404,9 @@
     <div class="wrap">
       <a class="brand" href="#top"><img src="images/taxis-logo-small.png" alt="" width="32" height="32">Taxis</a>
       <nav id="site-nav" aria-label="Main">
+        <details class="nav-explore">
+          <summary>Explore <span aria-hidden="true">▾</span></summary>
+          <div class="explore-links">
         <span class="nav-indicator" aria-hidden="true"></span>
         <a href="#before-after">Before &amp; after</a>
         <a href="#the-app">The app</a>
@@ -386,6 +416,9 @@
         <a href="#devices">Devices</a>
         <a href="#why">Why Taxis</a>
         <a href="https://github.com/Sora-022/Taxis">GitHub</a>
+        <a href="https://buymeacoffee.com/soranagi">Buy me a coffee</a>
+          </div>
+        </details>
         <a class="btn btn-primary nav-cta" href="https://github.com/Sora-022/Taxis/releases/latest">Download</a>
       </nav>
       <div class="header-actions">
@@ -1131,6 +1164,51 @@ Restore changes from a recorded session.</pre>
     // ---------- header: mobile menu and scroll look ----------
     const siteHeader = document.getElementById("site-header");
     const menuToggle = siteHeader.querySelector(".menu-toggle");
+    const exploreMenu = siteHeader.querySelector(".nav-explore");
+    const mobileNavigation = window.matchMedia("(max-width: 1099px)");
+
+    // Keep every navigation link available inside the mobile burger menu.
+    function syncExploreLayout() {
+      exploreMenu.open = mobileNavigation.matches;
+    }
+    mobileNavigation.addEventListener("change", syncExploreLayout);
+    syncExploreLayout();
+
+    // Open desktop navigation when a mouse enters the dropdown.
+    exploreMenu.addEventListener("pointerenter", (event) => {
+      if (event.pointerType === "mouse" && window.innerWidth >= 1100) exploreMenu.open = true;
+    });
+
+    // Close the dropdown after the mouse leaves unless keyboard focus remains inside.
+    exploreMenu.addEventListener("pointerleave", () => {
+      if (!exploreMenu.contains(document.activeElement)) {
+        exploreMenu.open = mobileNavigation.matches;
+      }
+    });
+
+    // Close the dropdown when keyboard focus moves elsewhere.
+    exploreMenu.addEventListener("focusout", (event) => {
+      if (!exploreMenu.contains(event.relatedTarget)) {
+        exploreMenu.open = mobileNavigation.matches;
+      }
+    });
+
+    // Close the dropdown after selecting a destination.
+    exploreMenu.querySelectorAll("a").forEach((link) => {
+      // Keep mobile links expanded when the burger menu closes.
+      link.addEventListener("click", () => {
+        exploreMenu.open = mobileNavigation.matches;
+      });
+    });
+
+    // Dismiss the dropdown with Escape and return focus to its control.
+    exploreMenu.addEventListener("keydown", (event) => {
+      if (event.key === "Escape" && !mobileNavigation.matches) {
+        event.stopPropagation();
+        exploreMenu.open = false;
+        exploreMenu.querySelector("summary").focus();
+      }
+    });
 
     // this function opens or closes the mobile menu and keeps the button's accessibility state in sync
     function setMenuOpen(open) {
@@ -1161,12 +1239,17 @@ Restore changes from a recorded session.</pre>
       }
     }
 
+    let themeFadeTimer;
+
     // this function applies a theme and synchronizes the switch, browser bar and canvas
     function applyTheme(theme, animate) {
       const root = document.documentElement;
       if (animate && !reduceMotion) {
         root.classList.add("theme-fade");
-        setTimeout(() => root.classList.remove("theme-fade"), 650);
+        clearTimeout(themeFadeTimer);
+        // Commit the transition styles before changing theme colors.
+        void root.offsetWidth;
+        themeFadeTimer = setTimeout(() => root.classList.remove("theme-fade"), 650);
       }
       root.setAttribute("data-theme", theme);
       themeColorMeta.setAttribute("content", THEME_COLORS[theme]);
